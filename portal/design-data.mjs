@@ -46,7 +46,7 @@ export function createDesignData(client) {
       if(!response.ok)throw new Error('La conexión privada de propiedades aún no está disponible.');
       const result=await response.json();
       if(!Array.isArray(result.properties))throw new Error('Respuesta de propiedades inválida.');
-      return result.properties;
+      return Object.assign(result.properties,{salesUnavailable:result.salesUnavailable===true});
     },
     async logout() {
       const {error}=await client.auth.signOut({scope:'local'});

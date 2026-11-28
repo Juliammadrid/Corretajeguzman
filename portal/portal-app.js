@@ -6,7 +6,7 @@ import { brokerCommission } from './property-display.mjs';
 import { materialButtons, installPropertyTools } from './property-tools.mjs';
 import { prepareAvatar } from './avatars.mjs';
 import { matchProspect } from './matching.mjs';
-import { connectDesign } from './design-data.mjs';
+import { connectDesign } from './design-data.mjs?v=portal-ventas-20261128';
 (async function(){
   const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
   const nf=new Intl.NumberFormat('es-CL');
@@ -239,7 +239,7 @@ import { connectDesign } from './design-data.mjs';
     const matchedPrice=(project,statuses)=>Math.min(...matching.rows.filter(r=>r.project.slug===project.slug&&statuses.includes(r.status)).map(r=>r.priceUF));
     const ok=pub.filter(x=>eligible.has(x.slug)).map(x=>({...x,desdeUF:matchedPrice(x,['posible'])}));
     const casi=pub.filter(x=>!eligible.has(x.slug)&&review.has(x.slug)).map(x=>({...x,desdeUF:matchedPrice(x,['revisar','requiere_pie'])}));
-    const arr=PROPS.filter(x=>x.estado==='disponible'&&Number.isFinite(x.precio)&&x.precio>0&&x.precio<=c.maxArriendo).sort((a,b)=>b.comision-a.comision).slice(0,4);
+    const arr=PROPS.filter(x=>x.operacion!=='venta'&&x.estado==='disponible'&&Number.isFinite(x.precio)&&x.precio>0&&x.precio<=c.maxArriendo).sort((a,b)=>b.comision-a.comision).slice(0,4);
     const first=p.nombre.split(' ')[0];
     const proj=(x,warn)=>{const e=ENT[x.entrega];const link='https://corretajeguzman.com/proyectos/'+encodeURIComponent(x.slug)+'/';
       return '<div class="mrow"><img src="'+esc(projectImage(x))+'" alt="'+esc(x.name)+'" data-project-image loading="lazy"><div class="mt"><b>'+esc(x.name)+'</b><span>'+esc(x.commune)+(x.specs?' · '+esc(String(x.specs).split('·').slice(0,2).join('·')):'')+'</span><div class="mtags">'+(e?'<span class="badge '+e[1]+'">'+e[0]+'</span>':'')+(warn?'<span class="badge b-warn">Revisar pie y antecedentes</span>':'')+'</div></div><div class="mp"><small>Desde</small><b>UF '+nf.format(x.desdeUF)+'</b><div class="ma"><a class="ib" href="'+esc(link)+'" target="_blank" rel="noopener" title="Ver proyecto"><i data-lucide="external-link" class="ico"></i></a><a class="ib wa" href="'+waLink(p.tel,'Hola '+first+', te comparto un proyecto que calza con tu perfil: '+x.name+' en '+x.commune+', desde UF '+nf.format(x.desdeUF)+'. ¿Te gustaría conocerlo?')+'" target="_blank" rel="noopener" title="Enviar por WhatsApp"><i data-lucide="message-circle" class="ico"></i></a></div></div></div>';};
@@ -315,14 +315,17 @@ import { connectDesign } from './design-data.mjs';
   let PRF={f:'todas',comuna:''};
   const propertyPrice=p=>p.moneda==='UF'?'UF '+nf.format(p.precioOriginal):money(p.precio);
   const commissionPrice=p=>{const value=brokerCommission(p);return value===null?'Por confirmar':p.moneda==='UF'?'UF '+nf.format(value):money(value);};
+  const isSale=p=>p.operacion==='venta';
+  const ownerCommissionPrice=p=>p.comisionPropietarioOriginal==null?'Por confirmar':p.moneda==='UF'?'UF '+nf.format(p.comisionPropietarioOriginal):money(p.comisionPropietarioOriginal);
+  const ownerPaymentLabel=p=>p.comisionDueno==null?'Dueño paga':'Dueño paga '+nf.format(p.comisionDueno)+'%';
   function propCard(p,hot){
     return `<article class="pc" data-prop="${p.id}">
-      <div class="ph-img"><img src="${esc(p.fotos[0])}" alt="${esc(p.titulo)}" loading="lazy">${badge(PEST,p.estado)}${p.comisionPct===100?'<span class="hot-badge"><i data-lucide="flame" class="ico"></i>Dueño paga +50%</span>':''}</div>
+      <div class="ph-img"><img src="${esc(p.fotos[0])}" alt="${esc(p.titulo)}" loading="lazy">${badge(PEST,p.estado)}${isSale(p)?'<span class="hot-badge">'+esc(ownerPaymentLabel(p))+'</span>':p.comisionPct===100?'<span class="hot-badge"><i data-lucide="flame" class="ico"></i>Dueño paga +50%</span>':''}</div>
       <div class="bd">
         <div class="loc"><i data-lucide="map-pin" class="ico"></i>${esc(p.comuna)}${p.direccion?' · '+esc(p.direccion):''}</div>
         <h3>${esc(p.titulo)}</h3>
-        <div class="specs"><span><i data-lucide="bed-double" class="ico"></i>${p.dorm}</span><span><i data-lucide="bath" class="ico"></i>${p.banos}</span><span><i data-lucide="car" class="ico"></i>${p.estac||'—'}</span></div>
-        <div class="foot"><div class="price">${propertyPrice(p)}<small> /mes</small></div><div class="com"><small>Comisión del corredor</small><b>${commissionPrice(p)}</b></div></div>
+        <div class="specs"><span><i data-lucide="bed-double" class="ico"></i>${p.dorm}</span><span><i data-lucide="bath" class="ico"></i>${esc(p.banos)}</span><span><i data-lucide="car" class="ico"></i>${esc(p.estac||'—')}</span></div>
+        <div class="foot"><div class="price">${propertyPrice(p)}<small>${isSale(p)?' · Venta':' /mes'}</small></div><div class="com"><small>${isSale(p)?'Comisión propietario':'Comisión del corredor'}</small><b>${isSale(p)?ownerCommissionPrice(p):commissionPrice(p)}</b></div></div>
       </div>
       ${materialButtons(p)}
       ${p.estado!=='arrendada'?'<button class="btn btn-p btn-sm agendar" data-visit="'+p.id+'"><i data-lucide="calendar-plus" class="ico"></i>Agendar visita</button>':''}
@@ -333,17 +336,18 @@ import { connectDesign } from './design-data.mjs';
       $('#view').innerHTML='<div class="ph"><div><h1>Propiedades en arriendo</h1><p role="status">'+(propertiesLoading?'Consultando propiedades disponibles…':'No se pudieron cargar las propiedades. Inténtalo nuevamente.')+'</p></div></div>'+(propertiesLoading?'<div class="boot-grid" aria-hidden="true"><div class="boot-card"></div><div class="boot-card"></div><div class="boot-card"></div></div>':'<button class="btn btn-p" id="retryProperties">Reintentar</button>');
       $('#retryProperties')?.addEventListener('click',()=>{void loadProperties();vPropiedades();});return;
     }
-    const hot=PROPS.filter(p=>p.comisionPct===100&&p.estado==='disponible'&&(!PRF.comuna||p.comuna===PRF.comuna)&&['todas','disponible','alta'].includes(PRF.f)).sort((a,b)=>b.comision-a.comision);
+    const hot=PROPS.filter(p=>!isSale(p)&&p.comisionPct===100&&p.estado==='disponible'&&(!PRF.comuna||p.comuna===PRF.comuna)&&['todas','disponible','alta'].includes(PRF.f)).sort((a,b)=>b.comision-a.comision);
     const comunas=[...new Set(PROPS.map(p=>p.comuna))].sort();
     $('#view').innerHTML=`
-      <div class="ph"><div><h1>Propiedades en arriendo</h1><p>Lo que puedes mover hoy. La comisión es información interna del portal.</p></div></div>
+      <div class="ph"><div><h1>Propiedades en arriendo</h1><p>Lo que puedes mover hoy. La comisión es información interna del portal. Los filtros de estado y mayor comisión se aplican a los arriendos.</p></div></div>
       <div class="chips" id="prChips">
         <select id="prComuna" aria-label="Filtrar propiedades por comuna"><option value="">Todas las comunas</option>${comunas.map(c=>'<option'+(PRF.comuna===c?' selected':'')+'>'+esc(c)+'</option>').join('')}</select>
         ${[['todas','Todas'],['disponible','Disponibles'],['alta','Mayor comisión'],['reservada','Reservadas'],['arrendada','Arrendadas']].map(([k,l])=>'<button class="chip'+(PRF.f===k?' on':'')+'" data-f="'+k+'">'+l+'</button>').join('')}
       </div>
       ${hot.length?`<section class="hot"><div class="hot-h"><div><h2>Propiedades con mayor comisión</h2><p>Con prioridad recibes el 50% del arriendo; sin prioridad, el 25%. Los montos mostrados ya corresponden a tu parte.</p></div></div><div class="hot-controls"><button class="btn btn-g btn-sm" data-hot-prev aria-label="Ver oportunidades anteriores">←</button><span class="mnote">${hot.length} oportunidades · desliza para ver todas</span><button class="btn btn-g btn-sm" data-hot-next aria-label="Ver más oportunidades">→</button></div><div class="hot-row" role="region" aria-label="Oportunidades de mayor comisión" tabindex="0">${hot.map(p=>propCard(p,true)).join('')}</div></section>`:''}
-      ${PROPS.some(p=>p.conversionPendiente)?'<p class="mnote" role="status">La conversión de UF a pesos no está disponible por ahora. Esas propiedades y sus comisiones se muestran en UF; no se incluyen en el cálculo de compatibilidad por renta hasta recuperar la conversión.</p>':''}<h2 class="sec-t">Todas las propiedades</h2><p class="sec-s" id="prcount"></p>
-      <div class="pgrid" id="prGrid"></div>`;
+      ${PROPS.some(p=>p.conversionPendiente)?'<p class="mnote" role="status">La conversión de UF a pesos no está disponible por ahora. Esas propiedades y sus comisiones se muestran en UF; no se incluyen en el cálculo de compatibilidad por renta hasta recuperar la conversión.</p>':''}<h2 class="sec-t">Todos los arriendos</h2><p class="sec-s" id="prcount"></p>
+      <div class="pgrid" id="prGrid"></div>
+       <section aria-labelledby="sale-title"><h2 class="sec-t" id="sale-title">Propiedades en venta · Dueño paga</h2><p class="sec-s">Ventas disponibles con pago del propietario registrado. Comisión del corredor por confirmar.</p><p class="sec-s" id="saleCount"></p><div class="pgrid" id="saleGrid"></div></section>`;
     $$('#prChips .chip').forEach(c=>c.addEventListener('click',()=>{PRF.f=c.dataset.f;vPropiedades();icons();}));
     $('#prComuna').addEventListener('change',e=>{PRF.comuna=e.target.value;vPropiedades();icons();});
     const hotRow=$('.hot-row');
@@ -354,13 +358,18 @@ import { connectDesign } from './design-data.mjs';
     bindProps(hotRow); drawProps();
   }
   function drawProps(){
-    let L=PROPS.slice();
+    let L=PROPS.filter(p=>!isSale(p));
     if(PRF.f==='alta')L=L.filter(p=>p.comisionPct===100); else if(PRF.f!=='todas')L=L.filter(p=>p.estado===PRF.f);
     if(PRF.comuna)L=L.filter(p=>p.comuna===PRF.comuna);
     L.sort((a,b)=>(a.estado==='disponible'?0:1)-(b.estado==='disponible'?0:1)||b.comision-a.comision);
     $('#prcount').textContent=L.length+' propiedad'+(L.length===1?'':'es');
     $('#prGrid').innerHTML=L.length?L.map(p=>propCard(p)).join(''):'<div class="card empty" style="grid-column:1/-1">No hay propiedades con estos filtros.</div>';
-    bindProps($('#prGrid')); icons();
+    bindProps($('#prGrid'));
+     const sales=PROPS.filter(p=>isSale(p)&&(!PRF.comuna||p.comuna===PRF.comuna));
+     $('#saleCount').textContent=PROPS.salesUnavailable?'No se pudieron cargar las ventas.':sales.length+' propiedad'+(sales.length===1?'':'es')+' en venta';
+     $('#saleGrid').innerHTML=PROPS.salesUnavailable?'<div class="card empty" style="grid-column:1/-1">No se pudieron consultar las ventas. <button class="btn btn-g btn-sm" id="retrySales">Reintentar</button></div>':sales.length?sales.map(p=>propCard(p)).join(''):'<div class="card empty" style="grid-column:1/-1">No hay ventas con pago confirmado en esta selección.</div>';
+     $('#retrySales')?.addEventListener('click',()=>void loadProperties());
+     bindProps($('#saleGrid')); icons();
   }
   function bindProps(root){
     if(!root)return;
@@ -372,11 +381,11 @@ import { connectDesign } from './design-data.mjs';
     openDrawer('Detalle de propiedad',`
       <div class="gal-main"><img id="galMain" src="${esc(p.fotos[0])}" alt=""></div>
       ${p.fotos.length>1?'<div class="gal-th">'+p.fotos.slice(0,12).map((f,i)=>'<img src="'+esc(f)+'" data-i="'+i+'"'+(i===0?' class="on"':'')+' alt="">').join('')+'</div>':''}
-      <div class="dprice"><div><div class="p">${propertyPrice(p)}<small> /mes</small></div><div style="color:var(--ink-2);font-size:14px;margin-top:2px">${esc(p.titulo)}</div></div>${badge(PEST,p.estado)}</div>
+      <div class="dprice"><div><div class="p">${propertyPrice(p)}<small>${isSale(p)?' · Venta':' /mes'}</small></div><div style="color:var(--ink-2);font-size:14px;margin-top:2px">${esc(p.titulo)}</div></div>${badge(PEST,p.estado)}</div>
       <div style="display:flex;align-items:center;gap:6px;color:var(--ink-2);font-size:14px;margin-top:8px"><i data-lucide="map-pin" class="ico" style="width:15px;height:15px;color:var(--violet)"></i>${esc(p.direccion?p.direccion+', ':'')}${esc(p.comuna)}</div>
-      <div class="dspecs"><div><b>${p.dorm}</b><span>Dormitorios</span></div><div><b>${p.banos}</b><span>Baños</span></div><div><b>${p.estac||'—'}</b><span>Estacionam.</span></div><div><b style="font-size:13.5px">${esc(p.disponibleDesde)}</b><span>Disponible</span></div></div>
+      <div class="dspecs"><div><b>${p.dorm}</b><span>Dormitorios</span></div><div><b>${esc(p.banos)}</b><span>Baños</span></div><div><b>${esc(p.estac||'—')}</b><span>Estacionam.</span></div><div><b style="font-size:13.5px">${esc(p.disponibleDesde)}</b><span>Disponible</span></div></div>
       ${materialButtons(p)}
-      <div class="dcom"><div class="k"><i data-lucide="lock" class="ico" style="width:13px;height:13px"></i>Comisión del corredor · interna</div><b>${commissionPrice(p)}</b><p>${brokerCommission(p)===null?'Comisión por confirmar.':'Este monto es tu 50% de la comisión de la operación. Ya está calculado: no debes dividirlo nuevamente.'}</p></div>`,
+      <div class="dcom"><div class="k"><i data-lucide="lock" class="ico" style="width:13px;height:13px"></i>${isSale(p)?'Comisión propietario':'Comisión del corredor'} · interna</div><b>${isSale(p)?ownerCommissionPrice(p):commissionPrice(p)}</b><p>${isSale(p)?esc(ownerPaymentLabel(p)+'. '+p.notaInterna):brokerCommission(p)===null?'Comisión por confirmar.':'Este monto es tu 50% de la comisión de la operación. Ya está calculado: no debes dividirlo nuevamente.'}</p></div>`,
       p.estado!=='arrendada'?`<button class="btn btn-p" id="dAgendar"><i data-lucide="calendar-plus" class="ico"></i>Agendar visita</button>`:`<button class="btn btn-g" data-close>Cerrar</button>`);
     $$('.gal-th img').forEach(t=>t.addEventListener('click',()=>{$('#galMain').src=t.src;$$('.gal-th img').forEach(x=>x.classList.toggle('on',x===t));}));
     $('#dAgendar')&&$('#dAgendar').addEventListener('click',()=>openVisit(p.id));

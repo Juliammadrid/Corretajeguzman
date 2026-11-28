@@ -39,6 +39,26 @@ export function normalizeProperty(rec,uf) {
     disponibleDesde:'Consultar',...com,
     notaInterna:com.comisionPct===null?'Comisión del dueño por confirmar.':`Arrendatario 50% + dueño ${com.comisionDueno}%. Corredor recibe 50% de la comisión total; Corretaje Guzmán recibe el otro 50%.${currency==='UF'&&!hasUF?' Equivalencia en pesos pendiente de UF actualizada.':''}`};
 }
+// A sale is eligible only when the owner's payment is explicitly recorded.
+// Do not assume a buyer-side commission or a broker split for sales.
+export function saleOwnerPayment(value) {
+  const raw=String(pick(value)??'').trim();
+  if(/^pago$/i.test(raw))return {percent:null};
+  const match=raw.match(/^(\d+(?:[.,]\d+)?)\s*%(?:\s*\+\s*IVA)?$/i);
+  if(!match)return null;
+  const percent=Number(match[1].replace(',','.'));
+  return Number.isFinite(percent)&&percent>0&&percent<=100?{percent}:null;
+}
+export function normalizeSale(rec,uf) {
+  const f=rec.fields||{}, payment=saleOwnerPayment(f['Comisión dueño']);
+  if(!payment||String(pick(f.Estado)||'').trim().toLowerCase()!=='disponible')return null;
+  const p=normalizeProperty({...rec,fields:{...f,'Descripción pública':f['Descripcion publica']}},uf);
+  if(!p)return null;
+  return {...p,operacion:'venta',comisionDueno:payment.percent,comisionPct:null,comision:null,
+    comisionCorredor:null,comisionUF:null,
+    comisionPropietarioOriginal:payment.percent===null?null:p.precioOriginal*payment.percent/100,
+    notaInterna:'Comisión del propietario registrada en Airtable. La participación del corredor se confirma por separado.'};
+}
 export function makeHandler({getEnv=env,fetcher=fetch}={}) {
  return async request=>{
   if(request.method!=='GET')return json({error:'Método no permitido'},405);
@@ -57,8 +77,10 @@ export function makeHandler({getEnv=env,fetcher=fetch}={}) {
    const profiles=await profileResponse.json();if(!profiles.some(p=>p.estado==='activa'))return json({error:'Cuenta sin acceso activo'},403);
    const token=getEnv('AIRTABLE_API_KEY')||getEnv('AIRTABLE_TOKEN');if(!token)return json({error:'Conexión de Airtable pendiente de configuración'},503);
    const base=getEnv('AIRTABLE_BASE_ID')||'appkG5ldIIHTVkXf6';
-   const table=getEnv('AIRTABLE_RENT_TABLE_ID')||'tblOZztlu6qSLMAtc';
-   const fields=['Nombre de la propiedad','Comuna','Direccion publica','Dirección','Precio valor','Moneda','Comisión dueño','Estado','Fotos','Descripción pública','Dormitorios','Baños','Estacionamiento'];
+   const rentTable=getEnv('AIRTABLE_RENT_TABLE_ID')||'tblOZztlu6qSLMAtc';
+   const saleTable=getEnv('AIRTABLE_SALE_TABLE_ID')||'tblB67Zm9zxDlFwY7';
+   const common=['Nombre de la propiedad','Comuna','Direccion publica','Dirección','Precio valor','Moneda','Comisión dueño','Estado','Fotos','Dormitorios','Baños','Estacionamiento'];
+   async function fetchRecords(table,fields) {
    let offset,records=[];const offsets=new Set();
    do {
      const endpoint=new URL(`https://api.airtable.com/v0/${base}/${table}`);
@@ -73,15 +95,21 @@ export function makeHandler({getEnv=env,fetcher=fetch}={}) {
      if(offset&&typeof offset!=='string')throw new Error('invalid offset');
      if(offset&&offsets.has(offset))throw new Error('pagination');offsets.add(offset);
    }while(offset);
+     return records;
+   }
+   const [records,sales]=await Promise.all([
+     fetchRecords(rentTable,[...common,'Descripción pública']),
+     fetchRecords(saleTable,[...common,'Descripcion publica']).catch(()=>null)
+   ]);
    let uf=null,ufDate=null;
-   if(records.some(r=>pick(r.fields.Moneda)==='UF')){
+   if([...records,...(sales||[])].some(r=>String(pick(r.fields?.Moneda)||'').toUpperCase()==='UF')){
      try{
        const response=await fetcher('https://corretajeguzman.com/api/uf-actual',{signal:AbortSignal.timeout(4000)});
        const result=await response.json();
        if(response.ok&&Number.isFinite(result.value)&&result.value>30000&&result.value<80000){uf=result.value;ufDate=result.date;}
      }catch{/* UF is optional: keep native-currency listings when its service fails. */}
    }
-   return json({properties:records.map(r=>normalizeProperty(r,uf)).filter(Boolean),uf,ufDate});
+   return json({properties:[...records.map(r=>normalizeProperty(r,uf)).filter(Boolean),...(sales||[]).map(r=>normalizeSale(r,uf)).filter(Boolean)],salesUnavailable:sales===null,uf,ufDate});
   }catch{return json({error:'No pudimos cargar las propiedades. Inténtalo nuevamente.'},502);}
  };
 }
