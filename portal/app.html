@@ -413,6 +413,13 @@ textarea{resize:vertical;min-height:84px}
 .acepta .ac-row{display:flex;align-items:flex-start;gap:10px;font-size:13.5px;color:var(--ink-2);line-height:1.45;cursor:pointer;font-weight:500}
 .acepta input{width:18px;height:18px;margin-top:1px;accent-color:var(--violet);flex:none;padding:0}
 .acepta.bad .ac-row{color:var(--bad)}
+/* Separate operation views; always visible before the filters. */
+.property-switch{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;padding:5px;border:1px solid var(--line);border-radius:16px;background:var(--surface);margin:0 0 20px;max-width:480px}
+.property-switch button{display:flex;align-items:center;justify-content:center;gap:8px;min-height:46px;padding:10px 12px;border:0;border-radius:11px;font:inherit;font-size:15px;font-weight:700;background:transparent;color:var(--ink-2);cursor:pointer}
+.property-switch button.on{background:var(--violet);color:white;box-shadow:0 2px 6px #5020a525}
+.property-switch button:focus-visible{outline:2px solid var(--violet);outline-offset:2px}
+.property-switch .ico{width:18px;height:18px;flex-shrink:0}
+@media(max-width:700px){.property-switch{max-width:none;margin-bottom:18px}.property-switch button{min-height:44px}}
 </style>
 <link rel="stylesheet" href="/portal/portal-enhancements.css?v=20261015-admin-cards">
 </head>
@@ -451,6 +458,6 @@ textarea{resize:vertical;min-height:84px}
 <script src="/portal/vendor/lucide-0.460.0.min.js"></script>
 <script src="/data-proyectos.js"></script>
 <script src="/portal/vendor/supabase-2.117.3.js"></script>
-<script type="module" src="/portal/portal-app.js?v=portal-ventas-20261128"></script>
+<script type="module" src="/portal/portal-app.js?v=portal-operaciones-20261128"></script>
 </body>
 </html>

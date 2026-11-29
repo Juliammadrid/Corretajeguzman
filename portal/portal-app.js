@@ -312,7 +312,9 @@ import { connectDesign } from './design-data.mjs?v=portal-ventas-20261128';
   }
 
   /* ================= PROPIEDADES ================= */
-  let PRF={f:'todas',comuna:''};
+  let propertyMode='arriendo';
+  const PRF={arriendo:{f:'todas',comuna:''},venta:{f:'todas',comuna:''}};
+  const operationRows=(rows,mode)=>rows.filter(p=>(p.operacion==='venta')===(mode==='venta'));
   const propertyPrice=p=>p.moneda==='UF'?'UF '+nf.format(p.precioOriginal):money(p.precio);
   const commissionPrice=p=>{const value=brokerCommission(p);return value===null?'Por confirmar':p.moneda==='UF'?'UF '+nf.format(value):money(value);};
   const isSale=p=>p.operacion==='venta';
@@ -331,25 +333,47 @@ import { connectDesign } from './design-data.mjs?v=portal-ventas-20261128';
       ${p.estado!=='arrendada'?'<button class="btn btn-p btn-sm agendar" data-visit="'+p.id+'"><i data-lucide="calendar-plus" class="ico"></i>Agendar visita</button>':''}
     </article>`;
   }
+
   function vPropiedades(){
-    if(!propertiesReady){
-      $('#view').innerHTML='<div class="ph"><div><h1>Propiedades en arriendo</h1><p role="status">'+(propertiesLoading?'Consultando propiedades disponibles…':'No se pudieron cargar las propiedades. Inténtalo nuevamente.')+'</p></div></div>'+(propertiesLoading?'<div class="boot-grid" aria-hidden="true"><div class="boot-card"></div><div class="boot-card"></div><div class="boot-card"></div></div>':'<button class="btn btn-p" id="retryProperties">Reintentar</button>');
-      $('#retryProperties')?.addEventListener('click',()=>{void loadProperties();vPropiedades();});return;
+    const sale=propertyMode==='venta', filters=PRF[propertyMode];
+    const rows=operationRows(PROPS,propertyMode);
+    const tabs=`<div class="property-switch" role="group" aria-label="Tipo de operación">
+      <button type="button" data-operation="arriendo" aria-pressed="${!sale}" class="${!sale?'on':''}"><i data-lucide="key-round" class="ico"></i>Arriendos</button>
+      <button type="button" data-operation="venta" aria-pressed="${sale}" class="${sale?'on':''}"><i data-lucide="house" class="ico"></i>Ventas</button>
+    </div>`;
+    const heading=`<div class="ph"><div><h1>Propiedades</h1><p>${sale?'Ventas disponibles con comisión del propietario registrada.':'Encuentra propiedades en arriendo y oportunidades de mayor comisión.'}</p></div></div>${tabs}`;
+    function bindSwitch(){
+      $$('[data-operation]').forEach(button=>button.addEventListener('click',()=>{
+        const mode=button.dataset.operation;
+        if(!Object.hasOwn(PRF,mode)||propertyMode===mode)return;
+        propertyMode=mode;vPropiedades();icons();
+        $('[data-operation="'+mode+'"]')?.focus({preventScroll:true});
+      }));
     }
-    const hot=PROPS.filter(p=>!isSale(p)&&p.comisionPct===100&&p.estado==='disponible'&&(!PRF.comuna||p.comuna===PRF.comuna)&&['todas','disponible','alta'].includes(PRF.f)).sort((a,b)=>b.comision-a.comision);
-    const comunas=[...new Set(PROPS.map(p=>p.comuna))].sort();
+    if(!propertiesReady||(sale&&PROPS.salesUnavailable)){
+      const loading=propertiesLoading;
+      $('#view').innerHTML=heading+'<p class="mnote" role="status">'+(loading?'Consultando propiedades disponibles…':sale?'No se pudieron cargar las ventas. Inténtalo nuevamente.':'No se pudieron cargar los arriendos. Inténtalo nuevamente.')+'</p>'+(loading?'<div class="boot-grid" aria-hidden="true"><div class="boot-card"></div><div class="boot-card"></div><div class="boot-card"></div></div>':'<button class="btn btn-p" id="retryProperties">Reintentar</button>');
+      bindSwitch();
+      $('#retryProperties')?.addEventListener('click',()=>{void loadProperties();vPropiedades();icons();});return;
+    }
+    const comunas=[...new Set(rows.map(p=>p.comuna).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'es'));
+    if(filters.comuna&&!comunas.includes(filters.comuna))filters.comuna='';
+    const choices=sale?[['todas','Todas'],['UF','En UF'],['CLP','En pesos']]:[['todas','Todas'],['disponible','Disponibles'],['alta','Mayor comisión'],['reservada','Reservadas'],['arrendada','Arrendadas']];
+    const hot=sale?[]:rows.filter(p=>p.comisionPct===100&&p.estado==='disponible'&&(!filters.comuna||p.comuna===filters.comuna)&&['todas','disponible','alta'].includes(filters.f)).sort((a,b)=>b.comision-a.comision);
     $('#view').innerHTML=`
-      <div class="ph"><div><h1>Propiedades en arriendo</h1><p>Lo que puedes mover hoy. La comisión es información interna del portal. Los filtros de estado y mayor comisión se aplican a los arriendos.</p></div></div>
+      ${heading}
       <div class="chips" id="prChips">
-        <select id="prComuna" aria-label="Filtrar propiedades por comuna"><option value="">Todas las comunas</option>${comunas.map(c=>'<option'+(PRF.comuna===c?' selected':'')+'>'+esc(c)+'</option>').join('')}</select>
-        ${[['todas','Todas'],['disponible','Disponibles'],['alta','Mayor comisión'],['reservada','Reservadas'],['arrendada','Arrendadas']].map(([k,l])=>'<button class="chip'+(PRF.f===k?' on':'')+'" data-f="'+k+'">'+l+'</button>').join('')}
+        <select id="prComuna" aria-label="Filtrar propiedades por comuna"><option value="">Todas las comunas</option>${comunas.map(c=>'<option'+(filters.comuna===c?' selected':'')+'>'+esc(c)+'</option>').join('')}</select>
+        ${choices.map(([k,l])=>'<button type="button" class="chip'+(filters.f===k?' on':'')+'" aria-pressed="'+(filters.f===k)+'" data-f="'+k+'">'+l+'</button>').join('')}
       </div>
       ${hot.length?`<section class="hot"><div class="hot-h"><div><h2>Propiedades con mayor comisión</h2><p>Con prioridad recibes el 50% del arriendo; sin prioridad, el 25%. Los montos mostrados ya corresponden a tu parte.</p></div></div><div class="hot-controls"><button class="btn btn-g btn-sm" data-hot-prev aria-label="Ver oportunidades anteriores">←</button><span class="mnote">${hot.length} oportunidades · desliza para ver todas</span><button class="btn btn-g btn-sm" data-hot-next aria-label="Ver más oportunidades">→</button></div><div class="hot-row" role="region" aria-label="Oportunidades de mayor comisión" tabindex="0">${hot.map(p=>propCard(p,true)).join('')}</div></section>`:''}
-      ${PROPS.some(p=>p.conversionPendiente)?'<p class="mnote" role="status">La conversión de UF a pesos no está disponible por ahora. Esas propiedades y sus comisiones se muestran en UF; no se incluyen en el cálculo de compatibilidad por renta hasta recuperar la conversión.</p>':''}<h2 class="sec-t">Todos los arriendos</h2><p class="sec-s" id="prcount"></p>
-      <div class="pgrid" id="prGrid"></div>
-       <section aria-labelledby="sale-title"><h2 class="sec-t" id="sale-title">Propiedades en venta · Dueño paga</h2><p class="sec-s">Ventas disponibles con pago del propietario registrado. Comisión del corredor por confirmar.</p><p class="sec-s" id="saleCount"></p><div class="pgrid" id="saleGrid"></div></section>`;
-    $$('#prChips .chip').forEach(c=>c.addEventListener('click',()=>{PRF.f=c.dataset.f;vPropiedades();icons();}));
-    $('#prComuna').addEventListener('change',e=>{PRF.comuna=e.target.value;vPropiedades();icons();});
+      ${rows.some(p=>p.conversionPendiente)?'<p class="mnote" role="status">La conversión de UF a pesos no está disponible por ahora. Los valores en UF se mantienen en su moneda original.</p>':''}
+      <h2 class="sec-t">${sale?'Propiedades en venta':'Todos los arriendos'}</h2><p class="sec-s" id="prcount"></p>
+      ${sale?'<p class="mnote">Dueños que pagan comisión. La participación del corredor se confirma por separado.</p>':''}
+      <div class="pgrid" id="prGrid"></div>`;
+    bindSwitch();
+    $$('#prChips .chip').forEach(c=>c.addEventListener('click',()=>{filters.f=c.dataset.f;vPropiedades();icons();}));
+    $('#prComuna').addEventListener('change',e=>{filters.comuna=e.target.value;vPropiedades();icons();});
     const hotRow=$('.hot-row');
     const moveHot=direction=>moveCarousel(hotRow,direction);
     $('[data-hot-prev]')?.addEventListener('click',()=>moveHot(-1));
@@ -358,18 +382,16 @@ import { connectDesign } from './design-data.mjs?v=portal-ventas-20261128';
     bindProps(hotRow); drawProps();
   }
   function drawProps(){
-    let L=PROPS.filter(p=>!isSale(p));
-    if(PRF.f==='alta')L=L.filter(p=>p.comisionPct===100); else if(PRF.f!=='todas')L=L.filter(p=>p.estado===PRF.f);
-    if(PRF.comuna)L=L.filter(p=>p.comuna===PRF.comuna);
-    L.sort((a,b)=>(a.estado==='disponible'?0:1)-(b.estado==='disponible'?0:1)||b.comision-a.comision);
-    $('#prcount').textContent=L.length+' propiedad'+(L.length===1?'':'es');
-    $('#prGrid').innerHTML=L.length?L.map(p=>propCard(p)).join(''):'<div class="card empty" style="grid-column:1/-1">No hay propiedades con estos filtros.</div>';
-    bindProps($('#prGrid'));
-     const sales=PROPS.filter(p=>isSale(p)&&(!PRF.comuna||p.comuna===PRF.comuna));
-     $('#saleCount').textContent=PROPS.salesUnavailable?'No se pudieron cargar las ventas.':sales.length+' propiedad'+(sales.length===1?'':'es')+' en venta';
-     $('#saleGrid').innerHTML=PROPS.salesUnavailable?'<div class="card empty" style="grid-column:1/-1">No se pudieron consultar las ventas. <button class="btn btn-g btn-sm" id="retrySales">Reintentar</button></div>':sales.length?sales.map(p=>propCard(p)).join(''):'<div class="card empty" style="grid-column:1/-1">No hay ventas con pago confirmado en esta selección.</div>';
-     $('#retrySales')?.addEventListener('click',()=>void loadProperties());
-     bindProps($('#saleGrid')); icons();
+    const sale=propertyMode==='venta', filters=PRF[propertyMode];
+    let L=operationRows(PROPS,propertyMode);
+    if(sale){if(filters.f!=='todas')L=L.filter(p=>p.moneda===filters.f);}
+    else if(filters.f==='alta')L=L.filter(p=>p.comisionPct===100);
+    else if(filters.f!=='todas')L=L.filter(p=>p.estado===filters.f);
+    if(filters.comuna)L=L.filter(p=>p.comuna===filters.comuna);
+    if(!sale)L.sort((a,b)=>(a.estado==='disponible'?0:1)-(b.estado==='disponible'?0:1)||b.comision-a.comision);
+    $('#prcount').textContent=L.length+' propiedad'+(L.length===1?'':'es')+(sale?' en venta':' en arriendo');
+    $('#prGrid').innerHTML=L.length?L.map(p=>propCard(p)).join(''):'<div class="card empty" style="grid-column:1/-1">No hay '+(sale?'ventas':'arriendos')+' con estos filtros.</div>';
+    bindProps($('#prGrid')); icons();
   }
   function bindProps(root){
     if(!root)return;
