@@ -1269,7 +1269,7 @@
     if(!catalogAvailable)return bot('No pude verificar el catálogo en este momento. Inténtalo nuevamente.',()=>chips([{t:'Reintentar',q:v}]));
     const f=mergedSearchFilters(previous,u,v);
     S.flow=null;S.await=null;S.viewing=null;applyVoiceFilters(f);
-    const matches=voiceMatches(ALL,f);metricSearch(f,matches.length,'text');
+    const matches=prioritizePage(voiceMatches(ALL,f));metricSearch(f,matches.length,'text');
     const wantsVisit=/\b(?:agendar|coordinar|solicitar|reservar)\b.{0,35}\bvisita\b/.test(norm(v));
     if(matches.length){
       const zone=f.comuna?' en <b>'+esc(f.comuna)+'</b>':' en distintas comunas';
@@ -1286,7 +1286,7 @@
     if(!call&&pId&&!S.flow&&(/^(?:si|claro|por supuesto|me gustaria|dale|bueno)[.!\s]*$/.test(norm(v))&&/^¿Te gustaría agendar una visita/.test(lastBot)||/^(?:si[, ]+)?(?:quiero |me gustaria |podemos )?(?:agendar|coordinar|solicitar) (?:una |la |mi )?visita(?: a (?:esta propiedad|este departamento|esta casa))?[.!?]*$/.test(norm(v)))){
       add(esc(v),'me');return contextVisit(true);
     }
-    if(call&&S.flow?.name!=='visit'){call.lastUser=v;call.transcriptionPending=false;call.transcriptReady?.();add(esc(v),'me');voiceHistory('user',v);voiceSend(call,{type:'conversation.item.create',item:{type:'message',role:'user',content:[{type:'input_text',text:v}]}});acceptVoiceTurn(call,v);return;}add(esc(v),'me');const next=explicitSectionSwitch(v)||(/administracion|administrar mi propiedad/.test(norm(v))?'admin':/planes de arriendo|publicar mi propiedad/.test(norm(v))?'propietario':/postular.*corredor|ser corredor/.test(norm(v))?'corredor':/parcelas|terrenos/.test(norm(v))?'parcelas':/proyectos nuevos|proyectos inmobiliarios/.test(norm(v))?'proyectos':'');if(!S.flow&&next&&next!==section){switchSection(next);if(section==='home')return menu(true);if(section==='propietario'&&ownerIntent(v)==='form')return showOwnerForm(v);if(specialist()||section==='ventas'){sectionMenu();if(specialist()&&!explicitSectionSwitch(v))return askSpecial(v);return;}}if(section==='propietario'&&ownerIntent(v)){S.flow=null;S.await=null;return askSpecial(v);}if(specialist()&&!S.flow&&!S.await)return askSpecial(v);await ensureCatalog();const previous={...voiceFilters(),...(section==='ventas'?{operacion:'buy'}:{})};const waitingBudget=S.flow?.name==='rent'&&FLOWS.rent[S.flow.step]?.k==='budget';const u=userSearchCriteria(v,ALL,waitingBudget);if(!S.await&&(!S.flow||['rent','buy'].includes(S.flow.name))&&catalogSearchIntent(v,u,previous,waitingBudget))return textCatalogSearch(v,u,previous);if(S.flow||S.await||/compar|favorit|mas barat|ver mas propiedades|gastos comunes|gasto comun|volver al inicio|nueva conversacion|empezar de nuevo|arrendar mi propiedad|proyectos nuevos|parcela|cuanto puedo comprar|me alcanza|hablar con|ejecutivo|cambiar presupuesto|cambiar comuna|ampliar presupuesto|otras comunas/i.test(norm(v)))return route(v);    Object.assign(S.prefs,parse(v));save();return askAI(v);}
+    if(call&&S.flow?.name!=='visit'){call.lastUser=v;call.transcriptionPending=false;call.transcriptReady?.();add(esc(v),'me');voiceHistory('user',v);voiceSend(call,{type:'conversation.item.create',item:{type:'message',role:'user',content:[{type:'input_text',text:v}]}});acceptVoiceTurn(call,v);return;}add(esc(v),'me');const next=explicitSectionSwitch(v)||(/administracion|administrar mi propiedad/.test(norm(v))?'admin':/planes de arriendo|publicar mi propiedad/.test(norm(v))?'propietario':/postular.*corredor|ser corredor/.test(norm(v))?'corredor':/parcelas|terrenos/.test(norm(v))?'parcelas':/proyectos nuevos|proyectos inmobiliarios/.test(norm(v))?'proyectos':'');if(!S.flow&&next&&next!==section){switchSection(next);if(section==='home')return menu(true);if(section==='propietario'&&ownerIntent(v)==='form')return showOwnerForm(v);if(specialist()||section==='ventas'){sectionMenu();if(specialist()&&!explicitSectionSwitch(v))return askSpecial(v);return;}}if(section==='propietario'&&ownerIntent(v)){S.flow=null;S.await=null;return askSpecial(v);}if(specialist()&&!S.flow&&!S.await)return askSpecial(v);await ensureCatalog();const previous=searchContext();const waitingBudget=S.flow?.name==='rent'&&FLOWS.rent[S.flow.step]?.k==='budget';const u=userSearchCriteria(v,ALL,waitingBudget);if(!S.await&&(!S.flow||['rent','buy'].includes(S.flow.name))&&catalogSearchIntent(v,u,previous,waitingBudget))return textCatalogSearch(v,u,previous);if(S.flow||S.await||/compar|favorit|mas barat|ver mas propiedades|gastos comunes|gasto comun|volver al inicio|nueva conversacion|empezar de nuevo|arrendar mi propiedad|proyectos nuevos|parcela|cuanto puedo comprar|me alcanza|hablar con|ejecutivo|cambiar presupuesto|cambiar comuna|ampliar presupuesto|otras comunas/i.test(norm(v)))return route(v);    Object.assign(S.prefs,parse(v));save();return askAI(v);}
   window.Zumi=Object.assign(window.Zumi||{},{render,ask,open:()=>open(),state:()=>S,context:pageCtx});
 
   /* ---------- acciones de botones ---------- */
@@ -1464,7 +1464,7 @@
   function rentalBudget(text,context=false){
     const t=norm(text);
     if(/\b(?:uf|unidades de fomento|millones?|millon|palos?)\b/.test(t))return null;
-    const property=/\b(?:arriendo|arrendar|alquiler|departamentos?|deptos?|dptos?|casas?|habitaciones?|dormitorios?|banos?|propiedades?|visita)\b/.test(t);
+    const property=/\b(?:arriendo|arrendar|alquiler|departamentos?|deptos?|dptos?|casas?|local(?:es)?|comercial(?:es)?|oficinas?|estudios?|habitaciones?|dormitorios?|banos?|propiedades?|visita)\b/.test(t);
     const price=/\b(?:presupuesto|maximo|tope|puedo pagar|puedo gastar|hasta|precio|valor|lucas?|mil|pesos)\b/.test(t)||t.includes('$');
     if(!context&&!property&&!price)return null;
     const decode=s=>{const v=Number(s.replace(/\./g,''));return v>=100&&v<10000?v*1000:v;};
@@ -1480,7 +1480,12 @@
     if(/\b(?:arrendar mi|publicar mi|vender mi|administrar mi|mi propiedad|mi departamento|mi casa|proyectos? nuevos|parcelas?|terrenos?|credito hipotecario|cuanto puedo comprar)\b/.test(t))return false;
     if(/\b(?:comparar|favoritos?|gastos comunes|aceptan mascotas|requisitos?)\b/.test(t)&&!seek)return false;
     if(u.maximo>0&&(u.comuna||u.dormitorios!=null||u.banos!=null||u.tipo||seek||waitingBudget||/^(?:hasta|maximo|tope|presupuesto)\b/.test(t)&&previous.comuna))return true;
-    return !!(u.comuna&&previous.maximo>0&&seek);
+    // A category, location, or explicit inventory request is sufficient; budget is optional.
+    if(/\b(?:esta|este|ese|esa|dicha|dicho)\s+(?:propiedad|inmueble|casa|departamento|depto|oficina|local|estudio)\b/.test(t)&&!seek)return false;
+    if(u.tipo&&(seek||/^(?:algun(?:[ao]s?)?|un[ao]s?|otros?|otras?|y|los?|las?)?\s*(?:local(?:es)?(?: comerciales?)?|comercial(?:es)?|oficinas?|casas?|departamentos?|deptos?|dptos?|apartamentos?|estudios?|studios?)\b/.test(t)||u.comuna||u.dormitorios!=null||u.banos!=null))return true;
+    if(u.comuna&&(seek||previous.maximo>0||previous.tipo||t.trim()===norm(u.comuna)))return true;
+    if(seek&&(u.operacion||u.dormitorios!=null||u.banos!=null||/\b(?:propiedades?|inmuebles?|opciones?|alternativas?)\b/.test(t)))return true;
+    return false;
   }
   function userSearchCriteria(text,rows=ALL,context=false){
     const t=norm(text||''), out={};
@@ -1517,6 +1522,17 @@
       &&(!f.maximo||(f.moneda==='UF'?x.uf!=null&&x.uf<=f.maximo:x.p!=null&&x.p<=f.maximo)))
       .sort((a,b)=>(a.p!=null&&b.p!=null?a.p-b.p:a.uf!=null&&b.uf!=null?a.uf-b.uf:0));
   }
+  function prioritizePage(rows){
+    const id=pagePropertyId(),i=rows.findIndex(x=>x.id===id);
+    return i>0?[rows[i],...rows.slice(0,i),...rows.slice(i+1)]:rows;
+  }
+  function searchContext(){
+    const prev=voiceFilters(),page=byId(pagePropertyId());
+    if(section==='ventas')prev.operacion='buy';
+    else if(section==='arriendos')prev.operacion='rent';
+    else if(page)prev.operacion=page.op==='venta'?'buy':'rent';
+    return prev;
+  }
   function voiceFilters(){
     const p=S.prefs||{};return {operacion:S.voiceOperation==='buy'?'buy':'rent',comuna:p.comuna||'',dormitorios:p.dorm,banos:p.banos,maximo:p.uf||p.budget,moneda:p.uf?'UF':'CLP',estacionamiento:!!p.est,tipo:p.tipo||''};
   }
@@ -1538,10 +1554,12 @@
     const changed=nextCommune&&communeKey(nextCommune)!==communeKey(f.comuna);
     const opChanged=['rent','buy'].includes(nextOp)&&nextOp!==f.operacion;
     const retain=/\b(?:mismos?|mismas?|manteniendo|mantener|igual que|con los mismos filtros|como antes)\b/.test(t);
-    const fresh=!retain&&(changed||opChanged||(u.comuna&&u.maximo>0)||(u.maximo>0&&(u.dormitorios!=null||u.banos!=null)&&/\b(?:busco|quiero|quisiera|gustaria|necesito|agendar|coordinar)\b/.test(t))||
+    const typeChanged=!!u.tipo&&voiceType(previous.tipo)!==u.tipo;
+    const fresh=!retain&&(typeChanged||changed||opChanged||(u.comuna&&u.maximo>0)||(u.maximo>0&&(u.dormitorios!=null||u.banos!=null)&&/\b(?:busco|quiero|quisiera|gustaria|necesito|agendar|coordinar)\b/.test(t))||
       (!utterance&&a.comuna&&a.maximo>0&&changed));
     if(fresh){
       delete f.dormitorios;delete f.banos;delete f.estacionamiento;delete f.tipo;
+      if(typeChanged){delete f.comuna;delete f.maximo;delete f.moneda;}
       if(opChanged){delete f.maximo;delete f.moneda;}
     }
     if(['rent','buy'].includes(nextOp))f.operacion=nextOp;
@@ -1551,7 +1569,7 @@
     const dorm=u.dormitorios??(!fresh?a.dormitorios:(!utterance&&a.dormitorios!==previous.dormitorios?a.dormitorios:undefined));
     if(Number.isInteger(dorm)&&dorm>=0&&dorm<=30)f.dormitorios=dorm;
     if(/\b(?:cualquier cantidad de dormitorios|cualquier numero de dormitorios|sin importar los dormitorios|da lo mismo cuantos dormitorios|sin filtro de dormitorios)\b/.test(t))delete f.dormitorios;
-    const max=u.maximo??a.maximo;
+    const max=u.maximo??(!typeChanged||retain?a.maximo:undefined);
     if(Number.isFinite(max)&&max>0){f.maximo=max;f.moneda=(u.moneda??a.moneda)==='UF'?'UF':'CLP';}
     for(const k of ['banos','estacionamiento','tipo']){
       const v=u[k]??(!fresh?a[k]:undefined);
@@ -1790,7 +1808,7 @@
         if(!await ensureCatalog()){out={error:'catalogo_temporalmente_no_disponible',mensaje:'No se pudo verificar el inventario. No inventes resultados.'};}
         else if(call===c){
           if(turn!==(c.turn||0)){out={error:'interrumpido'};return;}
-          const matches=voiceMatches(ALL,f),list=matches.slice(0,6);metricSearch(f,matches.length,'voice');
+          const matches=prioritizePage(voiceMatches(ALL,f)),list=matches.slice(0,6);metricSearch(f,matches.length,'voice');
           if(list.length){list.forEach(x=>c.known.add(x.id));add('Encontré <b>'+matches.length+' '+(matches.length===1?'propiedad':'propiedades')+'</b> que cumplen tus filtros.');showCards(list);compactVoice();}
           else{S.last=[];save();compactVoice();if(f.operacion==='rent')chips([rentalCta()]);}
           c.nextSpokenSearch=spokenSearchResult(list,matches.length);
@@ -1845,7 +1863,7 @@
     if(liveControl.voice==='katty'&&!kattyCtx)kattyCtx=unlock();
     if(liveControl.voice!=='katty'&&kattyCtx){void kattyCtx.close().catch(()=>{});kattyCtx=null;}
     if(liveControl.voice==='katty'&&!kattyCtx){add('Este navegador no admite la reproducción de Katty. Puedes seguir por texto.','sys');return;}
-    const c={abort:new AbortController(),secs:0,calls:new Set(),known:new Set(),filters:voiceFilters(),pending:0,generating:false,needsResponse:false,intro:true,muted:false,manualTurns:false,greetingSent:false,channelReady:false,audioAttached:false,playbackReady:false,greetingStarted:false,greetingStopped:false,audioPlaying:false,contextQueue:[],spokenItems:new Set(),seenTranscripts:new Set()};
+    const c={abort:new AbortController(),secs:0,calls:new Set(),known:new Set(),filters:searchContext(),pending:0,generating:false,needsResponse:false,intro:true,muted:false,manualTurns:false,greetingSent:false,channelReady:false,audioAttached:false,playbackReady:false,greetingStarted:false,greetingStopped:false,audioPlaying:false,contextQueue:[],spokenItems:new Set(),seenTranscripts:new Set()};
     call=c;c.settings={...liveControl};c.kattyCtx=kattyCtx;c.usageResponses=new Set();c.startedAt=performance.now();c.turn=0;metric('call_attempt',null,null,'voice');g('#zwVoice').classList.remove('compact');g('#zwVoice').classList.add('on');g('#zwVst').textContent='Conectando…';g('#zwVsub').textContent='Preparando la conversación';g('#zwBars').style.visibility='hidden';g('#zwVt').textContent='00:00 / '+formatCallTime(c.settings.max_call_seconds);
     c.timeout=setTimeout(()=>{if(call===c)endCall('No pude conectar la llamada. Inténtalo nuevamente.');},35000);
     try{
@@ -1872,7 +1890,7 @@
           if(call!==c)return;
           const recent=(S.last||[]).map(byId).filter(Boolean).slice(0,3);recent.forEach(x=>c.known.add(x.id));
           const selected=byId(pagePropertyId()||S.viewing);if(selected){c.known.add(selected.id);c.selected=selected.id;}
-          const context='Contexto guardado, no es una solicitud nueva: '+JSON.stringify({seccion:section,filtros:c.filters,propiedadesMostradas:recent.map(voiceRow),ficha:selected?voiceRow(selected):null,conversacion:(S.hist||[]).slice(-8)})+'. Después del saludo espera una intervención real del cliente. Nunca expliques limitaciones del catálogo sin que el cliente haya solicitado buscar. Para buscar usa buscar_propiedades y sus resultados verificados. Si cambia de comuna o hace una nueva búsqueda con comuna y precio, elimina los dormitorios anteriores salvo que pida conservarlos. No apliques requisitos no pedidos. Si dice propiedad o inmueble no es un tipo. '+VOICE_STYLE;
+          const context='Contexto guardado, no es una solicitud nueva: '+JSON.stringify({seccion:section,filtros:c.filters,propiedadesMostradas:recent.map(voiceRow),ficha:selected?voiceRow(selected):null,conversacion:(S.hist||[]).slice(-8)})+'. Después del saludo espera una intervención real del cliente. Nunca expliques limitaciones del catálogo sin que el cliente haya solicitado buscar. Para buscar usa buscar_propiedades y sus resultados verificados, incluso si el cliente solo menciona un tipo de propiedad (por ejemplo algún local comercial) sin comuna ni presupuesto. Nunca exijas presupuesto para buscar. Si cambia de tipo, no arrastres filtros anteriores salvo solicitud expresa. Si cambia de comuna o hace una nueva búsqueda con comuna y precio, elimina los dormitorios anteriores salvo que pida conservarlos. No apliques requisitos no pedidos. Si dice propiedad o inmueble no es un tipo. '+VOICE_STYLE;
           queueVoiceContext(c,context);
         });
         void knowledgeReady.then(k=>{
