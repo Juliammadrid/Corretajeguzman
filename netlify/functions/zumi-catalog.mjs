@@ -34,7 +34,7 @@ export function nearestMetro(p,stations){
 // Use a server-only Geocoding API key, never the public referrer-restricted map key.
 const geoCache=new Map();
 const geoPending=new Map();
-async function geocodePublicAddress(p){
+export async function geocodePublicAddress(p){
  if(Number.isFinite(p.latitude)&&Number.isFinite(p.longitude))return;
  const key=globalThis.Netlify?.env.get('GOOGLE_GEOCODING_SERVER_KEY')||process.env.GOOGLE_GEOCODING_SERVER_KEY;
  if(!key||!p.address||!p.commune)return;
@@ -75,7 +75,7 @@ export function projectListing(p){
  const kind=p.operation==='venta'?'buy':'rent';
  const images=(p.photos||[]).slice(0,4).map((_,index)=>`/.netlify/functions/zumi-photo?kind=${kind}&id=${encodeURIComponent(p.id)}&index=${index}`);
  return {id:p.id,name:String(p.title||'Propiedad').slice(0,150),commune:String(p.commune||'').slice(0,70),
-  address:String(p.address||'').slice(0,180),
+  address:String(p.fullAddress||p.address||'').slice(0,180),
   latitude:p.latitude!=null&&Number.isFinite(Number(p.latitude))&&Number(p.latitude)>=-56&&Number(p.latitude)<=-17?Number(p.latitude):null,
   longitude:p.longitude!=null&&Number.isFinite(Number(p.longitude))&&Number(p.longitude)>=-76&&Number(p.longitude)<=-66?Number(p.longitude):null,
   beds:p.bedrooms??null,baths:p.bathrooms??null,price:p.priceValue,currency:p.currency,
@@ -83,13 +83,13 @@ export function projectListing(p){
   parking:p.parking==null?'Consultar':p.parking>0?String(p.parking):'No',
   url:'https://corretajeguzman.com'+propertyPath(p),image:images[0]||'',images,kind,status:p.status};
 }
-export async function readPublicCatalog(){
+export async function readPublicCatalog({enrich=true}={}){
  const response=await readProperties(new Request('https://corretajeguzman.com/api/properties'));
  if(!response.ok)throw Error('Inventario no disponible');
  const data=await response.json();
  if(data.complete!==true||!Array.isArray(data.properties))throw Error('Inventario incompleto');
  const rows=Array.from(new Map(data.properties.map(projectListing).filter(Boolean).map(p=>[p.id,p])).values());
- const [stations]=await Promise.all([metroStations().catch(()=>null),enrichCoordinates(rows)]);
+ const [stations]=enrich?await Promise.all([metroStations().catch(()=>null),enrichCoordinates(rows)]):[null];
  for(const p of rows){p.nearbyMetro=stations?nearestMetro(p,stations):null;}
  return {rent:rows.filter(p=>p.kind==='rent'),buy:rows.filter(p=>p.kind==='buy'),fetchedAt:new Date().toISOString(),source:'Inventario público compartido'};
 }
