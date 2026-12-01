@@ -8,6 +8,9 @@ export function projectListing(p){
  const kind=p.operation==='venta'?'buy':'rent';
  const images=(p.photos||[]).slice(0,4).map((_,index)=>`/.netlify/functions/zumi-photo?kind=${kind}&id=${encodeURIComponent(p.id)}&index=${index}`);
  return {id:p.id,name:String(p.title||'Propiedad').slice(0,150),commune:String(p.commune||'').slice(0,70),
+  address:String(p.address||'').slice(0,180),
+  latitude:p.latitude!=null&&Number.isFinite(Number(p.latitude))&&Number(p.latitude)>=-56&&Number(p.latitude)<=-17?Number(p.latitude):null,
+  longitude:p.longitude!=null&&Number.isFinite(Number(p.longitude))&&Number(p.longitude)>=-76&&Number(p.longitude)<=-66?Number(p.longitude):null,
   beds:p.bedrooms??null,baths:p.bathrooms??null,price:p.priceValue,currency:p.currency,
   propertyType:p.propertyType,commonExpensesCLP:kind==='rent'&&p.commonExpenses>0?p.commonExpenses:null,
   parking:p.parking==null?'Consultar':p.parking>0?String(p.parking):'No',
