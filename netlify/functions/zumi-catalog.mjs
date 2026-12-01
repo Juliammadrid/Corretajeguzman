@@ -63,7 +63,7 @@ async function geocodePublicAddress(p){
 async function enrichCoordinates(rows){
  const pending=rows.filter(p=>!Number.isFinite(p.latitude)||!Number.isFinite(p.longitude));
  // Bounded concurrency and runtime budget; never block the catalog indefinitely.
- let i=0;const deadline=Date.now()+4500;
+ let i=0;const deadline=Date.now()+6500;
  await Promise.all(Array.from({length:Math.min(8,pending.length)},async()=>{
   while(i<pending.length&&Date.now()<deadline){const p=pending[i++];await geocodePublicAddress(p);}
  }));
