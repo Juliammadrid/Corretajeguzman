@@ -970,7 +970,7 @@
       '<div class="bt"><a href="'+esc(view)+'" data-act="view" data-id="'+x.id+'">'+(proj?'Ver proyecto':'Ver propiedad')+'</a>'+
       (proj?'<button data-act="info" data-id="'+x.id+'">Solicitar info</button>':'<button data-act="visit" data-id="'+x.id+'">Agendar visita</button>')+'</div></div></div>';
   }
-  const showCards=list=>{S.last=list.map(x=>x.id);block('<div class="zw-cards">'+list.map(card).join('')+'</div>');pose('success',1600);};
+  const showCards=list=>{S.last=list.map(x=>x.id);S.viewing=list.length===1?list[0].id:null;save();block('<div class="zw-cards">'+list.map(card).join('')+'</div>');pose('success',1600);};
 
   /* ---------- comprensión del texto ---------- */
   function parse(t){
@@ -1279,9 +1279,10 @@
     S.last=[];save();
     return bot((f.metro?'No encontré coincidencias verificadas cerca del Metro solicitado. Puede faltar información geográfica. ':'No encontré propiedades que cumplan todos esos filtros')+(f.comuna?' en <b>'+esc(f.comuna)+'</b>':'')+'. ¿Te gustaría cambiar alguno?',()=>chips(['Cambiar comuna','Cambiar presupuesto',...(f.operacion==='rent'?[rentalCta()]:[])]));
   }
-  function nearbyCategory(v){const t=norm(v);if(!/\b(?:cerca|cercan[oa]s?|alrededor|entorno|barrio|proxim[oa]s?)\b/.test(t))return '';return [[/supermercado/,'supermercados'],[/farmacia/,'farmacias'],[/colegio|escuela/,'colegios'],[/universidad/,'universidades'],[/hospital|clinica/,'hospitales'],[/parque|plaza/,'parques'],[/gimnasio/,'gimnasios'],[/mall|centro comercial/,'centros_comerciales']].find(([re])=>re.test(t))?.[1]||'';}
+  function nearbyCategory(v){const t=norm(v);if(!/\b(?:cerca|cercan[oa]s?|alrededor|entorno|barrio|proxim[oa]s?)\b/.test(t))return '';return [[/supermercado/,'supermercados'],[/farmacia/,'farmacias'],[/colegio|escuela/,'colegios'],[/universidad/,'universidades'],[/hospital|clinica/,'hospitales'],[/parque|plaza/,'parques'],[/gimnasio/,'gimnasios'],[/mall|centro comercial/,'centros_comerciales']].find(([re])=>re.test(t))?.[1]||'general';}
   async function nearbyForProperty(id,category){
     const p=byId(id);if(!p)return bot('No pude identificar la propiedad.');
+    if(category==='general'){const cats=['supermercados','farmacias','colegios','parques'];const results=await Promise.allSettled(cats.map(async category=>{const r=await fetch('/.netlify/functions/zumi-nearby',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id,category}),signal:AbortSignal.timeout(20000)});if(!r.ok)throw Error();return r.json();}));const lines=results.flatMap((r,i)=>r.status==='fulfilled'?(r.value.places||[]).slice(0,2).map(x=>esc(x.name)+' — '+Number(x.distanceMeters)+' m'+(x.attributions||[]).map(a=>' · '+esc(a.provider||'')).join('')):[esc(cats[i])+': no pude verificar']);const metro=Array.isArray(p.nearbyMetro)?p.nearbyMetro.slice(0,1).map(x=>'Metro '+esc(x.name)+' — '+Number(x.distanceMeters)+' m'):[];return bot('<b>Entorno de '+esc(p.t)+'</b><br>'+([...metro,...lines].join('<br>')||'No encontré servicios en los radios consultados.')+'<br>Distancias aproximadas en línea recta. Fuente de servicios: Google Maps.');}
     try{const r=await fetch('/.netlify/functions/zumi-nearby',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id,category}),signal:AbortSignal.timeout(20000)});if(!r.ok)throw Error();const j=await r.json();
     if(!j.places?.length)return bot('No encontré '+esc(category.replaceAll('_',' '))+' dentro del radio consultado para esta propiedad.');
     const items=j.places.map(x=>esc(x.name)+' — '+Number(x.distanceMeters)+' m'+(Array.isArray(x.attributions)?x.attributions.map(a=>' · '+esc(a.provider||'')).join(''):''));
@@ -1292,7 +1293,7 @@
     if(!call||rentalIntent(v))metric('message');if(rentalIntent(v)){add(esc(v),'me');return showRentalForm();}
     const pId=pagePropertyId(),lastBot=Array.from(msgs.querySelectorAll('.zw-m.bot')).pop()?.textContent||'';
     if(!call&&(section==='proyectos'||sectionFromPath(location.pathname,location.search)==='proyectos'||quoteProjectId(v))&&quoteIntent(v)){S.flow=null;S.await=null;add(esc(v),'me');return showProjectQuote(quoteProjectId(v,sectionFocus()));}
-    if(!call){const category=nearbyCategory(v),id=pId||S.viewing||(S.last?.length===1?S.last[0]:null);if(category&&id&&!/\b(?:busco|quiero|necesito)\s+(?:un|una|alguna|algun)?\s*(?:departamento|casa|propiedad|arriendo|local)\b/.test(norm(v))){add(esc(v),'me');await ensureCatalog();return nearbyForProperty(id,category);}}
+    if(!call){const category=nearbyCategory(v),id=pId||(S.last?.length===1?S.last[0]:S.viewing);if(category&&id&&!(category==='general'&&/\b(?:metro|linea|casa de|departamento de)\b/.test(norm(v)))&&!/\b(?:busco|quiero|necesito)\s+(?:un|una|alguna|algun)?\s*(?:departamento|casa|propiedad|arriendo|local)\b/.test(norm(v))){add(esc(v),'me');await ensureCatalog();return nearbyForProperty(id,category);}if(category==='general'&&!id&&/\b(?:tiene|hay|queda|entorno)\b/.test(norm(v))){add(esc(v),'me');return bot('¿De cuál de las propiedades quieres conocer el entorno?');}}
     if(!call&&/\b(?:metro|linea\s*[1-6][ab]?|l[1-6][ab]?)\b/.test(norm(v))&&!['visit','owner'].includes(S.flow?.name)){add(esc(v),'me');await ensureCatalog();const previous=searchContext();S.await=null;S.flow=null;return textCatalogSearch(v,userSearchCriteria(v,ALL,false),previous);}
     if(!call&&pId&&!S.flow&&(/^(?:si|claro|por supuesto|me gustaria|dale|bueno)[.!\s]*$/.test(norm(v))&&/^¿Te gustaría agendar una visita/.test(lastBot)||/^(?:si[, ]+)?(?:quiero |me gustaria |podemos )?(?:agendar|coordinar|solicitar) (?:una |la |mi )?visita(?: a (?:esta propiedad|este departamento|esta casa))?[.!?]*$/.test(norm(v)))){
       add(esc(v),'me');return contextVisit(true);
