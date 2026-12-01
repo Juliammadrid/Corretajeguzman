@@ -1294,7 +1294,7 @@
     if(!call||rentalIntent(v))metric('message');if(rentalIntent(v)){add(esc(v),'me');return showRentalForm();}
     const pId=pagePropertyId(),lastBot=Array.from(msgs.querySelectorAll('.zw-m.bot')).pop()?.textContent||'';
     if(!call&&(section==='proyectos'||sectionFromPath(location.pathname,location.search)==='proyectos'||quoteProjectId(v))&&quoteIntent(v)){S.flow=null;S.await=null;add(esc(v),'me');return showProjectQuote(quoteProjectId(v,sectionFocus()));}
-    if(!call){const category=nearbyCategory(v),q=norm(v);const contextual=category&&(!/\b(?:metro|linea)\b/.test(q)||/\b(?:tiene|queda|hay|entorno)\b/.test(q))&&!/\b(?:busco|quiero|necesito)\s+(?:un|una|alguna|algun)?\s*(?:departamento|casa|propiedad|arriendo|local)\b/.test(q)&&(!/\b(?:casa de|departamento de)\b/.test(q)||/\b(?:tiene|queda|hay)\b/.test(q));if(contextual){add(esc(v),'me');await ensureCatalog();const cards=Array.from(msgs.querySelectorAll('.zw-cards')).pop();const ids=cards?[...new Set(Array.from(cards.querySelectorAll('[data-id]')).map(e=>e.dataset.id).filter(x=>byId(x)))]:[];const named=ALL.filter(p=>{const addr=norm(p.dir).match(/(?:^|\b)([a-z]+(?:\s+[a-z]+){0,4})\s+(\d{2,6})\b/);if(!addr)return false;const words=addr[1].split(/\s+/);return q.includes(words[words.length-1]+' '+addr[2]);});const deictic=/\b(?:esta|este|esto|aqui|la actual|el actual)\b/.test(q);const id=(pId&&deictic)?pId:named.length===1?named[0].id:named.length>1?null:pId||(ids.length===1?ids[0]:!cards&&S.last?.length===1?S.last[0]:null);if(!id)return bot('¿De cuál propiedad quieres conocer el entorno? Abre su ficha o selecciona una opción.');S.viewing=id;save();return nearbyForProperty(id,/\bmetro\b/.test(q)&&category==='general'?'metro':category);}}
+    if(!call){const category=nearbyCategory(v),q=norm(v);const contextual=category&&(!/\b(?:metro|linea)\b/.test(q)||/\b(?:tiene|queda|hay|entorno)\b/.test(q))&&!/\b(?:busco|quiero|necesito)\s+(?:un|una|alguna|algun)?\s*(?:departamento|casa|propiedad|arriendo|local)\b/.test(q)&&(!/\b(?:casa de|departamento de)\b/.test(q)||/\b(?:tiene|queda|hay)\b/.test(q));if(contextual){add(esc(v),'me');await ensureCatalog();const cards=Array.from(msgs.querySelectorAll('.zw-cards')).pop();const ids=cards?[...new Set(Array.from(cards.querySelectorAll('[data-id]')).map(e=>e.dataset.id).filter(x=>byId(x)))]:[];const named=ALL.filter(p=>{const addr=norm(p.dir).match(/(?:^|\b)([a-z]+(?:\s+[a-z]+){0,4})\s+(\d{2,6})\b/);if(!addr)return false;const words=addr[1].split(/\s+/);return q.includes(words[words.length-1]+' '+addr[2]);});const deictic=/\b(?:esta|este|esto|aqui|la actual|el actual)\b/.test(q);const id=(pId&&deictic)?pId:named.length===1?named[0].id:named.length>1?null:pId||S.viewing||(ids.length===1?ids[0]:!cards&&S.last?.length===1?S.last[0]:null);if(!id)return bot('¿De cuál propiedad quieres conocer el entorno? Abre su ficha o selecciona una opción.');S.viewing=id;save();return nearbyForProperty(id,/\bmetro\b/.test(q)&&category==='general'?'metro':category);}}
     
     if(!call&&/\b(?:metro|linea\s*[1-6][ab]?|l[1-6][ab]?)\b/.test(norm(v))&&!['visit','owner'].includes(S.flow?.name)){add(esc(v),'me');await ensureCatalog();const previous=searchContext();S.await=null;S.flow=null;return textCatalogSearch(v,userSearchCriteria(v,ALL,false),previous);}
     if(!call&&pId&&!S.flow&&(/^(?:si|claro|por supuesto|me gustaria|dale|bueno)[.!\s]*$/.test(norm(v))&&/^¿Te gustaría agendar una visita/.test(lastBot)||/^(?:si[, ]+)?(?:quiero |me gustaria |podemos )?(?:agendar|coordinar|solicitar) (?:una |la |mi )?visita(?: a (?:esta propiedad|este departamento|esta casa))?[.!?]*$/.test(norm(v)))){
@@ -1634,7 +1634,7 @@
     const words=spokenNumber(Math.round(n));
     return words?words.replace(/veintiuno$/,'veintiún').replace(/ y uno$/,' y un').replace(/(^| )uno$/,'$1un')+(Math.round(n)%1000000===0&&n>=1000000?' de pesos':n===1?' peso':' pesos'):'por confirmar';
   }
-  function voiceRow(x){const currency=x.uf!=null?'UF':'CLP';return {id:x.id,name:x.t,commune:x.c,beds:x.d,baths:x.b,price:x.uf??x.p,currency,precioHablado:spokenPrice(x.uf??x.p,currency),parking:x.e?'Sí':'Por confirmar',commonExpensesCLP:x.gc??null,gastosComunesHablados:spokenPrice(x.gc),kind:x.op==='venta'?'buy':'rent',url:x.href};}
+  function voiceRow(x){const currency=x.uf!=null?'UF':'CLP';return {id:x.id,name:x.t,address:x.dir||null,commune:x.c,beds:x.d,baths:x.b,price:x.uf??x.p,currency,precioHablado:spokenPrice(x.uf??x.p,currency),parking:x.e?'Sí':'Por confirmar',commonExpensesCLP:x.gc??null,gastosComunesHablados:spokenPrice(x.gc),kind:x.op==='venta'?'buy':'rent',url:x.href};}
   function spokenSearchResult(list,total){
     if(!total)return 'No encontré propiedades con esos filtros. ¿Quieres que revisemos otras opciones?';
     const count=total===1?'una':spokenNumber(total);
@@ -1798,10 +1798,81 @@
   }
   function voiceContext(c,text){voiceSend(c,{type:'conversation.item.create',item:{type:'message',role:'system',content:[{type:'input_text',text}]}});}
   function queueVoiceContext(c,text){if(call!==c)return;if(c.intro)c.contextQueue.push(text);else voiceContext(c,text);}
+  // Neighborhood lookup uses the same verified Places endpoint in voice and text.
+  const VOICE_NEARBY_CATEGORIES=[[/supermercado|almacen/,'supermercados','Supermercados'],[/farmacia/,'farmacias','Farmacias'],[/colegio|escuela|jardin infantil/,'colegios','Colegios'],[/universidad/,'universidades','Universidades'],[/hospital|clinica|centro de salud/,'hospitales','Salud'],[/parque|plaza/,'parques','Parques y plazas'],[/gimnasio/,'gimnasios','Gimnasios'],[/mall|centro comercial/,'centros_comerciales','Centros comerciales'],[/\bmetro\b/,'metro','Metro']];
+  function voiceNearbyIntent(words,c){
+    const q=norm(words),cats=VOICE_NEARBY_CATEGORIES.filter(([re])=>re.test(q));
+    const general=/\b(?:cerca|cercan[oa]s?|alrededor|entorno|barrio|proxim[oa]s?)\b/.test(q);
+    const search=/\b(?:busco|buscar|quiero|necesito|encuentra|muestrame|tienes|hay|ver)\s+(?:un |una |algun |alguna |otros? |otras? |mas )?(?:departamentos?|casas?|propiedades|arriendos?|locales?)\b/.test(q);
+    const about=/\b(?:hay|queda|tiene|cerca|cercan[oa]s?|alrededor|entorno|barrio|proxim[oa]s?|algun[oa]s?|donde|distancia)\b/.test(q);
+    if(search||(!cats.length&&!general))return null;
+    if(cats.length===1&&cats[0][1]==='metro'&&!about)return null;
+    if(!about&&!c.selected&&!pagePropertyId())return null;
+    return cats.length?cats:VOICE_NEARBY_CATEGORIES.filter(x=>['supermercados','farmacias','colegios','parques'].includes(x[1]));
+  }
+  function resolveVoiceNearbyProperty(c,words){
+    const q=norm(words).replace(/[.,]/g,' ');
+    const named=ALL.filter(p=>{
+      const addr=norm(p.dir).match(/([a-z]+)\s+(\d{2,6})\b/);
+      return addr&&new RegExp('\\b'+addr[1]+'\\s+'+addr[2]+'\\b').test(q);
+    });
+    if(named.length===1)return named[0];
+    if(named.length>1)return null;
+    if(/\b[a-z]+\s+\d{2,6}\b/.test(q)&&/\b(?:este|esta|departamento|propiedad|casa|direccion)\b/.test(q))return null;
+    return byId(c.selected)||byId(pagePropertyId())||((S.last||[]).length===1?byId(S.last[0]):null);
+  }
+  async function voiceNearby(c,words,cats){
+    const turn=c.turn,valid=()=>call===c&&turn===c.turn&&!c.transcriptionPending;
+    c.pending++;voiceStatus(c,'thinking');
+    let line='';
+    try{
+      if(!await ensureCatalog())line='No pude verificar el catálogo en este momento. ¿Quieres que lo intentemos nuevamente?';
+      else if(valid()){
+        const p=resolveVoiceNearbyProperty(c,words);
+        if(!p)line='¿De cuál de las propiedades quieres conocer el entorno? Dime su dirección o selecciona su ficha.';
+        else{
+          c.known.add(p.id);c.selected=p.id;S.viewing=p.id;save();
+          // Reuse verified results briefly within this call, so follow-up questions do not exhaust the endpoint's rate limit.
+          c.nearbyCache=c.nearbyCache||new Map();
+          const requested=cats.slice(0,4);
+          const groups=await Promise.all(requested.map(async ([,category,label])=>{
+            try{
+              if(category==='metro')return {label,places:(p.nearbyMetro||[]).slice(0,2)};
+              const key=p.id+':'+category, cached=c.nearbyCache.get(key);
+              if(cached&&Date.now()-cached.at<60000)return {label,places:cached.places};
+              const res=await fetch('/.netlify/functions/zumi-nearby',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:p.id,category}),signal:AbortSignal.timeout(12000)});
+              if(!res.ok)throw Error('nearby');
+              const data=await res.json();
+              if(!Array.isArray(data.places))throw Error('nearby');
+              const places=data.places.filter(x=>typeof x.name==='string'&&x.name&&Number.isFinite(x.distanceMeters)).slice(0,2);
+              c.nearbyCache.set(key,{at:Date.now(),places});
+              return {label,places};
+            }catch{return {label,places:[],failed:true};}
+          }));
+          if(valid()){
+            const verified=groups.filter(g=>g.places.length);
+            const details=groups.map(g=>'<div style="border-top:1px solid rgba(128,128,128,.22);padding:8px 0"><b>'+esc(g.label)+'</b><div style="line-height:1.55;margin-top:4px">'+(g.failed?'No pude verificar esta categoría.':g.places.length?g.places.map(x=>esc(x.name)+' · '+Number(x.distanceMeters)+' m'+(Array.isArray(x.attributions)?x.attributions.map(a=>' · '+esc(a.provider||'')).join(''):'')).join('<br>'):'Sin resultados verificados.')+'</div></div>').join('');
+            add('<b>Entorno de '+esc(p.dir||p.t)+'</b>'+details+'<div style="font-size:11px;opacity:.75">Distancias aproximadas en línea recta. Fuente de servicios: Google Maps.</div>','bot');
+            compactVoice();
+            const spoken=verified.map(g=>{const x=g.places[0];return g.label+': '+x.name+', a unos '+spokenNumber(x.distanceMeters)+' metros';});
+            line=spoken.length?'Ya, cerca de este departamento encontré '+spoken.join('; ')+'. Las distancias son aproximadas en línea recta. Te dejé los detalles en pantalla.':groups.some(g=>g.failed)?'No pude verificar esos servicios cercanos en este momento.':'No encontré esos servicios dentro del radio consultado.';
+            if(spoken.length&&groups.some(g=>g.failed))line+=' Hay otras categorías que no pude verificar.';
+            if(cats.length>requested.length)line+=' Puedo revisar las demás categorías si quieres.';
+          }
+        }
+      }
+    }catch{line='No pude consultar los servicios cercanos en este momento.';}
+    finally{
+      c.pending--;
+      if(valid()&&line){c.nextSocialLine=null;c.nextSpokenSearch=line;c.needsResponse=true;continueVoice(c);}
+      else if(call===c)continueVoice(c);
+    }
+  }
   function acceptVoiceTurn(c,words){
     if(call!==c||c.intro||!/[\p{L}\p{N}]/u.test(words))return;
     c.lastUser=words;metric('message',null,null,'voice');
     if(rentalIntent(words)){c.awaitingGreetingAnswer=false;showRentalForm();c.nextSocialLine='Ya, te dejé el formulario en pantalla. Puedes completarlo aquí mismo y enviarlo cuando estés listo.';c.needsResponse=true;continueVoice(c);return;}
+    const nearby=voiceNearbyIntent(words,c);if(nearby){c.awaitingGreetingAnswer=false;c.needsResponse=false;void voiceNearby(c,words,nearby);return;}
     if(c.awaitingGreetingAnswer){c.awaitingGreetingAnswer=false;c.nextSocialLine=socialIntroReply(words,!!pagePropertyId(),section)||null;}
     c.needsResponse=true;continueVoice(c);
   }
@@ -1832,6 +1903,7 @@
         else if(call===c){
           if(turn!==(c.turn||0)){out={error:'interrumpido'};return;}
           const matches=prioritizePage(voiceMatches(ALL,f)),list=matches.slice(0,6);metricSearch(f,matches.length,'voice');
+          c.selected=list.length===1?list[0].id:null;S.viewing=c.selected;
           if(list.length){list.forEach(x=>c.known.add(x.id));add('Encontré <b>'+matches.length+' '+(matches.length===1?'propiedad':'propiedades')+'</b> que cumplen tus filtros.');showCards(list);compactVoice();}
           else{S.last=[];save();compactVoice();if(f.operacion==='rent')chips([rentalCta()]);}
           c.nextSpokenSearch=spokenSearchResult(list,matches.length);
@@ -1856,7 +1928,7 @@
         if(!x||!c.known.has(id))out={error:'ficha_no_identificada',mensaje:'Pregunta cuál de las propiedades mostradas desea.'};
         else if(j.name==='abrir_ficha')out={fichaAbierta:openVoiceProperty(c,x),propiedad:voiceRow(x)};
         else if(j.name==='consultar_ficha'){
-          out=voiceRow(x);
+          c.selected=x.id;S.viewing=x.id;save();out=voiceRow(x);
           try{const res=await fetch('/api/properties?id='+encodeURIComponent(id),{signal:c.abort.signal});if(res.ok){const detail=(await res.json()).properties?.find(v=>v.id===id);if(detail)out={...out,superficieUtil:detail.usableArea,descripcion:String(detail.description||'').slice(0,1000)};}}catch{}
         }else{
           c.viewer?.close();compactVoice();c.selected=id;S.viewing=id;
