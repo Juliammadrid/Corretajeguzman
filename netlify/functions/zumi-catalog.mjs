@@ -30,6 +30,45 @@ export function nearestMetro(p,stations){
  return [...grouped.values()].sort((a,b)=>a.distanceMeters-b.distanceMeters).slice(0,3);
 }
 
+
+// Use a server-only Geocoding API key, never the public referrer-restricted map key.
+const geoCache=new Map();
+const geoPending=new Map();
+async function geocodePublicAddress(p){
+ if(Number.isFinite(p.latitude)&&Number.isFinite(p.longitude))return;
+ const key=globalThis.Netlify?.env.get('GOOGLE_GEOCODING_SERVER_KEY')||process.env.GOOGLE_GEOCODING_SERVER_KEY;
+ if(!key||!p.address||!p.commune)return;
+ const address=[p.address,p.commune,'Chile'].join(', ');
+ let cached=geoCache.get(address);
+ if(!cached||cached.until<Date.now()){
+  if(!geoPending.has(address))geoPending.set(address,(async()=>{
+   try{
+    const url=new URL('https://maps.googleapis.com/maps/api/geocode/json');
+    url.search=new URLSearchParams({address,components:'country:CL',region:'cl',key}).toString();
+    const response=await fetch(url,{signal:AbortSignal.timeout(2200)});
+    if(!response.ok)return null;
+    const data=await response.json(),r=data.results?.[0];
+    if(data.status!=='OK'||!r||r.partial_match||!r.address_components?.some(c=>c.types.includes('country')&&c.short_name==='CL'))return null;
+    const {lat,lng}=r.geometry?.location||{};
+    if(!Number.isFinite(lat)||!Number.isFinite(lng)||lat< -56||lat> -17||lng< -76||lng> -66)return null;
+    if(!['ROOFTOP','RANGE_INTERPOLATED','GEOMETRIC_CENTER'].includes(r.geometry.location_type))return null;
+    const value={latitude:lat,longitude:lng,locationAccuracy:r.geometry.location_type==='ROOFTOP'?'address':'approximate'};
+    if(geoCache.size>=500)geoCache.delete(geoCache.keys().next().value);
+    geoCache.set(address,{value,until:Date.now()+3600000});return value;
+   }catch{return null;}
+  })().finally(()=>geoPending.delete(address)));
+  const value=await geoPending.get(address);if(value)Object.assign(p,value);
+ }else Object.assign(p,cached.value);
+}
+async function enrichCoordinates(rows){
+ const pending=rows.filter(p=>!Number.isFinite(p.latitude)||!Number.isFinite(p.longitude));
+ // Bounded concurrency and runtime budget; never block the catalog indefinitely.
+ let i=0;const deadline=Date.now()+4500;
+ await Promise.all(Array.from({length:Math.min(8,pending.length)},async()=>{
+  while(i<pending.length&&Date.now()<deadline){const p=pending[i++];await geocodePublicAddress(p);}
+ }));
+}
+
 export function projectListing(p){
  if(!/^rec[A-Za-z0-9]{14}$/.test(p?.id||'')||!isPublic(p)||!isAvailable(p)||
    !['arriendo','venta'].includes(p.operation)||!(p.priceValue>0))return null;
@@ -50,7 +89,7 @@ export async function readPublicCatalog(){
  const data=await response.json();
  if(data.complete!==true||!Array.isArray(data.properties))throw Error('Inventario incompleto');
  const rows=Array.from(new Map(data.properties.map(projectListing).filter(Boolean).map(p=>[p.id,p])).values());
- const stations=await metroStations().catch(()=>null);
+ const [stations]=await Promise.all([metroStations().catch(()=>null),enrichCoordinates(rows)]);
  for(const p of rows){p.nearbyMetro=stations?nearestMetro(p,stations):null;}
  return {rent:rows.filter(p=>p.kind==='rent'),buy:rows.filter(p=>p.kind==='buy'),fetchedAt:new Date().toISOString(),source:'Inventario público compartido'};
 }
