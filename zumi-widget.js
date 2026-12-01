@@ -1283,6 +1283,7 @@
     if(!call||rentalIntent(v))metric('message');if(rentalIntent(v)){add(esc(v),'me');return showRentalForm();}
     const pId=pagePropertyId(),lastBot=Array.from(msgs.querySelectorAll('.zw-m.bot')).pop()?.textContent||'';
     if(!call&&(section==='proyectos'||sectionFromPath(location.pathname,location.search)==='proyectos'||quoteProjectId(v))&&quoteIntent(v)){S.flow=null;S.await=null;add(esc(v),'me');return showProjectQuote(quoteProjectId(v,sectionFocus()));}
+    if(!call&&/\b(?:metro|linea\s*[1-6][ab]?|l[1-6][ab]?)\b/.test(norm(v))&&!['visit','owner'].includes(S.flow?.name)){add(esc(v),'me');await ensureCatalog();const previous=searchContext();S.await=null;S.flow=null;return textCatalogSearch(v,userSearchCriteria(v,ALL,false),previous);}
     if(!call&&pId&&!S.flow&&(/^(?:si|claro|por supuesto|me gustaria|dale|bueno)[.!\s]*$/.test(norm(v))&&/^¿Te gustaría agendar una visita/.test(lastBot)||/^(?:si[, ]+)?(?:quiero |me gustaria |podemos )?(?:agendar|coordinar|solicitar) (?:una |la |mi )?visita(?: a (?:esta propiedad|este departamento|esta casa))?[.!?]*$/.test(norm(v)))){
       add(esc(v),'me');return contextVisit(true);
     }
