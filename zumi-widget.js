@@ -16,7 +16,7 @@
   let homeMinimized=false;
   const WA=['56944637680','56944717233'];
   const KEY='zumi_v2_live';
-  const ZUMI_RELEASE='20261202-visit-scheduling';
+  const ZUMI_RELEASE='20261203-address-selection';
   const nf=new Intl.NumberFormat('es-CL');
   const $$=(r,s)=>r.querySelector(s);
   const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -1352,7 +1352,7 @@
     if(!call||rentalIntent(v))metric('message');if(rentalIntent(v)){add(esc(v),'me');return showRentalForm();}
     const pId=pagePropertyId(),lastBot=Array.from(msgs.querySelectorAll('.zw-m.bot')).pop()?.textContent||'';
     if(!call&&(section==='proyectos'||sectionFromPath(location.pathname,location.search)==='proyectos'||quoteProjectId(v))&&quoteIntent(v)){S.flow=null;S.await=null;add(esc(v),'me');return showProjectQuote(quoteProjectId(v,sectionFocus()));}
-    if(!call&&!specialist()&&visitIntent(v)){add(esc(v),'me');if(!await ensureCatalog())return bot('No pude verificar la propiedad. Intenta nuevamente.');const ref=visitReference(v,searchContext());if(ref.kind==='visit')return propertySelectionText(v,{...ref,preferences:visitPreferences(v)});return bot('¿Cuál propiedad quieres visitar? Indícame su precio o número.');}
+    if(!call&&!specialist()&&visitIntent(v)){add(esc(v),'me');if(!await ensureCatalog())return bot('No pude verificar la propiedad. Intenta nuevamente.');const ref=visitReference(v,searchContext());if(ref.kind==='visit')return propertySelectionText(v,{...ref,preferences:visitPreferences(v)});if(ref.kind==='addressMissing')return propertySelectionText(v,ref);return bot('¿Cuál propiedad quieres visitar? Indícame su precio o número.');}
     if(!call&&!specialist()&&!S.await&&(!S.flow||['rent','buy'].includes(S.flow.name))&&(S.last?.length||S.viewing||pId)){await ensureCatalog();if(catalogAvailable){const ref=currentReference(v,searchContext());if(ref){add(esc(v),'me');return propertySelectionText(v,ref);}}}
     if(!call){const category=nearbyCategory(v),q=norm(v);const contextual=category&&(!/\b(?:metro|linea)\b/.test(q)||/\b(?:tiene|queda|hay|entorno)\b/.test(q))&&!/\b(?:busco|quiero|necesito)\s+(?:un|una|alguna|algun)?\s*(?:departamento|casa|propiedad|arriendo|local)\b/.test(q)&&(!/\b(?:casa de|departamento de)\b/.test(q)||/\b(?:tiene|queda|hay)\b/.test(q));if(contextual){add(esc(v),'me');await ensureCatalog();const cards=Array.from(msgs.querySelectorAll('.zw-cards')).pop();const ids=cards?[...new Set(Array.from(cards.querySelectorAll('[data-id]')).map(e=>e.dataset.id).filter(x=>byId(x)))]:[];const named=ALL.filter(p=>{const addr=norm(p.dir).match(/(?:^|\b)([a-z]+(?:\s+[a-z]+){0,4})\s+(\d{2,6})\b/);if(!addr)return false;const words=addr[1].split(/\s+/);return q.includes(words[words.length-1]+' '+addr[2]);});const deictic=/\b(?:esta|este|esto|aqui|la actual|el actual)\b/.test(q);const id=(pId&&deictic)?pId:named.length===1?named[0].id:named.length>1?null:pId||S.viewing||(ids.length===1?ids[0]:!cards&&S.last?.length===1?S.last[0]:null);if(!id)return bot('¿De cuál propiedad quieres conocer el entorno? Abre su ficha o selecciona una opción.');S.viewing=id;save();return nearbyForProperty(id,/\bmetro\b/.test(q)&&category==='general'?'metro':category);}}
     
@@ -1601,8 +1601,55 @@
     const type=voiceType(t);if(type)out.tipo=type;
     return out;
   }
+  // Address references use published catalog addresses, never inferred listing IDs.
+  function addressWords(value){
+    return norm(value||'').replace(/\b(?:avda|av|avenida|calle|pasaje|psje|pje|nro|numero|num)\b\.?/g,' ').replace(/[^a-z0-9]+/g,' ').trim().replace(/\s+/g,' ');
+  }
+  function addressParts(x){
+    const raw=String(x.dir||'').split(/[,;\n]/)[0];
+    const t=addressWords(raw),m=t.match(/^(.+?)\s+(\d{1,6})(?=\s|$)/);
+    if(m&&/[a-z]/.test(m[1]))return {street:m[1],number:String(+m[2])};
+    return t&&/[a-z]/.test(t)&&!/\d/.test(t)?{street:t,number:null}:null;
+  }
+  function addressReference(words,rows,selected,f={}){
+    const t=normalizedSearchText(words);
+    const selection=/\b(?:muestrame|mostrar|muestres|enviame|enviar|mandame|manda|ver|abre|abrir|me interesa|me gusta|prefiero|hablame|cuentame|quiero conocer|busco|buscar|tienen|tienes|hay)\b/.test(t);
+    const action=selection||visitIntent(t)||/\b(?:gastos? comunes?|ubicacion|direccion|metro|cerca|cuanto cuesta|cuanto vale)\b/.test(t);
+    if(!action&&!/^(?:la|el|esa|ese)\s+de\b/.test(t.trim()))return null;
+    if(/\b(?:cerca de|alrededor de|sector de|sector|cercano a|proximo a)\b/.test(t)&&!/\b(?:la|el|esa|ese)\s+de\b/.test(t))return null;
+    const op=explicitSearchOperation(words,f.operacion)||f.operacion;
+    const pool=[...new Map([...rows,...(selected?[selected]:[]),...ALL].filter(x=>x&&x.op&&(op?x.op===(op==='buy'?'venta':'arriendo'):true)).map(x=>[x.id,x])).values()];
+    const q=' '+addressWords(t)+' ';
+    const indexed=pool.map(x=>({x,a:addressParts(x)})).filter(v=>v.a);
+    const known=indexed.filter(v=>q.includes(' '+v.a.street+' '));
+    if(!known.length){
+      // A named address not in the catalogue must not restart a broad search or select an old card.
+      const unknown=t.match(/\b(?:la|el|esa|ese|ficha|propiedad|departamento|depto|casa)\s+de\s+(?:(?:av(?:da)?\.?|avenida|calle|pasaje|pje\.?)\s+)?([a-z]+(?:\s+[a-z]+){0,5})\s+(\d{1,6})\b/);
+      if(unknown&&!/\b(?:mil|lucas?|pesos|uf|dormitorios?|banos?|habitaciones?|piezas?|metros?)\b/.test(unknown[0])&&!/^\d/.test(unknown[1]))return {kind:'addressMissing',address:unknown[1]+' '+unknown[2],rows:[]};
+      return null;
+    }
+    // Longest street name wins; a supplied civic number must match exactly.
+    const max=Math.max(...known.map(v=>v.a.street.length));
+    const hits=known.filter(v=>v.a.street.length===max);
+    const street=hits[0].a.street;
+    const tail=q.slice(q.indexOf(' '+street+' ')+street.length+2);
+    const num=tail.match(/^(\d{1,6})(?=\s|$)/);
+    let matches=hits.filter(v=>!num||v.a.number===String(+num[1])).map(v=>v.x);
+    const requested=userSearchCriteria(words,[],false).comuna;
+    if(requested)matches=matches.filter(x=>communeKey(x.c)===communeKey(requested));
+    if(!matches.length)return {kind:'addressMissing',address:street+(num?' '+num[1]:''),rows:[]};
+    const prior=new Set(rows.map(x=>x.id));
+    if(matches.length>1&&!num){const shown=matches.filter(x=>prior.has(x.id));if(shown.length===1)matches=shown;}
+    if(matches.length>1&&f.comuna&&!requested){const local=matches.filter(x=>communeKey(x.c)===communeKey(f.comuna));if(local.length===1)matches=local;}
+    if(matches.length!==1)return {kind:'clarify',rows:matches,address:street+(num?' '+num[1]:'')};
+    const visit=visitIntent(t),detail=/\b(?:gastos? comunes?|cuanto (?:cuesta|vale|sale)|ubicacion|direccion|cuantos? (?:dormitorios|banos))\b/.test(t);
+    const nearby=/\b(?:metro|supermercado|farmacia|colegio|universidad|hospital|clinica|parque|plaza|entorno)\b/.test(t)&&/\b(?:cerca|queda|tiene|hay|entorno)\b/.test(t);
+    const open=/\b(?:muestrame|mostrar|muestres|enviame|enviar|mandame|manda|ver|abre|abrir)\b/.test(t);
+    return {kind:visit?'visit':nearby?'nearby':detail?'detail':open?'open':'select',property:matches[0]};
+  }
   // A reference to an existing card is not a new search or budget.
   function propertyReference(words,rows,selected,f={}){
+    const address=addressReference(words,rows,selected,f);if(address)return address;
     if(!rows.length&&!selected)return null;
     const t=normalizedSearchText(words).replace(/^[¿¡]+/,'').trim(),u=userSearchCriteria(words,rows,false);
     const budget=/\b(?:hasta|maximo|tope|presupuesto|no super[ae]|menos de|puedo pagar|puedo gastar|entre)\b/.test(t);
@@ -1675,7 +1722,8 @@
     if(c){c.selected=x.id;c.known.add(x.id);}save();
   }
   function propertySelectionText(v,ref){
-    if(ref.kind==='clarify')return bot('¿Cuál propiedad te interesa? Dime el precio o el número de la opción.',()=>{if(ref.rows.length)showCards(ref.rows,true);});
+    if(ref.kind==='addressMissing')return bot('No encontré esa dirección en el catálogo disponible. ¿Puedes confirmar la calle y el número?');
+    if(ref.kind==='clarify')return bot(ref.address?'Tengo más de una propiedad en esa dirección. ¿Cuál te interesa?':'¿Cuál propiedad te interesa? Dime el precio o el número de la opción.',()=>{if(ref.rows.length)showCards(ref.rows,true);});
     const x=ref.property;selectListing(x);
     if(ref.kind==='visit')return showVisitForm(x,ref.preferences||visitPreferences(v));
     if(ref.kind==='open'){if(!sameSite(x.href))return bot('No pude abrir la ficha.');metric('property_view',null,x.c);save();location.assign(x.href);return;}
@@ -1684,9 +1732,9 @@
   }
   async function propertySelectionVoice(c,v,ref){
     c.awaitingGreetingAnswer=false;c.needsResponse=false;
-    if(ref.kind==='clarify'){c.nextSpokenSearch='¿Cuál propiedad te interesa? Dime el precio o el número de la opción.';c.needsResponse=true;continueVoice(c);return;}
+    if(ref.kind==='addressMissing'||ref.kind==='clarify'){c.resolvedPropertyTurn=c.turn;c.nextSpokenSearch=ref.kind==='addressMissing'?'No encontré esa dirección en el catálogo disponible. ¿Puedes confirmar la calle y el número?':ref.address?'Tengo más de una propiedad en esa dirección. ¿Cuál te interesa?':'¿Cuál propiedad te interesa? Dime el precio o el número de la opción.';if(ref.kind==='clarify'&&ref.address&&ref.rows.length){showCards(ref.rows,true);compactVoice();}c.needsResponse=true;continueVoice(c);return;}
     const x=ref.property;selectListing(x,c);c.resolvedPropertyTurn=c.turn;
-    if(ref.kind==='open'||ref.openOnCall){
+    if(ref.kind!=='visit'&&(ref.kind==='open'||ref.openOnCall)){
       if(openVoiceProperty(c,x)){speakOpenedProperty(c,x);return;}
       const line='No pude abrir la ficha. Te dejo el enlace.';add(esc(line),'bot');c.displayedSearchTurn=c.turn;
       chips([{t:'Ver propiedad',href:x.href,blank:true}]);c.nextSpokenSearch=line;c.needsResponse=true;continueVoice(c);return;
@@ -2206,7 +2254,7 @@
     const active=selected&&(!operation||selected.op===operation)?selected:null;
     const ref=propertyReference(words,rows,active,filters||{});
     if(ref?.kind==='visit')return ref;
-    if(ref?.kind==='clarify')return ref;
+    if(ref?.kind==='clarify'||ref?.kind==='addressMissing')return ref;
     // An explicit listing reference with no match must not silently book the previous listing.
     if(/\b(?:la|el|opcion|propiedad)\s+(?:de\s+\$?\s*\d|primera|segunda|tercera|cuarta|ultima)\b/.test(norm(words)))return {kind:'clarify',rows};
     if(active)return {kind:'visit',property:active};
@@ -2222,7 +2270,7 @@
     const p={...(c.pendingVisit||{}),...visitPreferences(words)};
     const ref=visitReference(words,c.filters,c.viewer?.dataset.propertyId||c.selected);
     if(ref.kind==='visit'){await propertySelectionVoice(c,words,{...ref,preferences:p});return;}
-    c.pendingVisit=p;c.nextSpokenSearch=ref.rows.length?'¿Cuál propiedad quieres visitar? Dime el precio o el número de la opción.':'¿Qué propiedad te gustaría visitar?';c.needsResponse=true;continueVoice(c);
+    c.pendingVisit=p;if(ref.kind==='addressMissing'){c.nextSpokenSearch='No encontré esa dirección. ¿Puedes confirmar la calle y el número?';c.needsResponse=true;continueVoice(c);return;}c.nextSpokenSearch=ref.rows.length?'¿Cuál propiedad quieres visitar? Dime el precio o el número de la opción.':'¿Qué propiedad te gustaría visitar?';c.needsResponse=true;continueVoice(c);
   }
   function acceptVoiceTurn(c,words){
     if(call!==c||c.intro||!/[\p{L}\p{N}]/u.test(words))return;
