@@ -57,3 +57,11 @@
 
 /api/config
   Cache-Control: public, max-age=300, stale-while-revalidate=3600
+
+# Conversational code must revalidate on every navigation.
+/zumi-widget.js
+  Cache-Control: no-cache, max-age=0, must-revalidate
+
+/guzman-header.js
+  Cache-Control: no-cache, max-age=0, must-revalidate
+

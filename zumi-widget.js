@@ -16,6 +16,7 @@
   let homeMinimized=false;
   const WA=['56944637680','56944717233'];
   const KEY='zumi_v2_live';
+  const ZUMI_RELEASE='20261202-verified-concise';
   const nf=new Intl.NumberFormat('es-CL');
   const $$=(r,s)=>r.querySelector(s);
   const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -797,7 +798,7 @@
 
 `;
   /* ---------- DOM ---------- */
-  const root=document.createElement('div');root.id='zumi-root';root.dataset.zs='greet';if(homePage)root.classList.add('home-mascot');
+  const root=document.createElement('div');root.id='zumi-root';root.dataset.release=ZUMI_RELEASE;root.dataset.zs='greet';if(homePage)root.classList.add('home-mascot');
   root.innerHTML=`
   ${homePage?`  <div class="zw-dock">
     <div class="zw-bubble" id="zwBubble">
@@ -1272,9 +1273,7 @@
     const result=searchOptions(ALL,f),matches=prioritizePage(result.exact);metricSearch(f,matches.length,'text');
     const wantsVisit=/\b(?:agendar|coordinar|solicitar|reservar)\b.{0,35}\bvisita\b/.test(norm(v));
     if(matches.length){
-      const zone=f.metro?' cerca del Metro '+esc(f.metro==='*'?'':f.metro)+' (hasta 800 m en línea recta)':f.comuna?' en <b>'+esc(f.comuna)+'</b>':' en distintas comunas';
-      const text='Encontré <b>'+matches.length+' '+(matches.length===1?'propiedad':'propiedades')+'</b>'+zone+' que '+(matches.length===1?'cumple':'cumplen')+' tus filtros'+(f.operacion==='rent'&&f.maximo?' de arriendo (hasta '+(f.moneda==='UF'?'UF '+nf.format(f.maximo):money(f.maximo))+', sin gastos comunes)':'')+'. '+(wantsVisit?'Elige la que te guste y presiona Agendar visita.':!f.comuna&&!f.metro?'¿En qué comuna prefieres buscar?':'');
-      return bot(text,()=>{showCards(matches.slice(0,6));chips([...(f.comuna?[]:['Cambiar comuna']),...(f.operacion==='rent'?[rentalCta()]:[])]);});
+      return bot(esc(spokenSearchResult(matches.slice(0,6),matches.length,f,false)),()=>{showCards(matches.slice(0,6));chips([...(f.comuna?[]:['Cambiar comuna']),...(f.operacion==='rent'?[rentalCta()]:[])]);});
     }
     if(result.alternatives.length)return bot(esc(alternativeDescription(result,f)),()=>{showCards(result.alternatives);chips(searchResultChips(f,result));});
     S.last=[];save();
@@ -1302,7 +1301,7 @@
       add(esc(v),'me');return contextVisit(true);
     }
     if(call&&S.flow?.name!=='visit'){call.lastUser=v;call.transcriptionPending=false;call.transcriptReady?.();add(esc(v),'me');voiceHistory('user',v);voiceSend(call,{type:'conversation.item.create',item:{type:'message',role:'user',content:[{type:'input_text',text:v}]}});acceptVoiceTurn(call,v);return;}add(esc(v),'me');const next=explicitSectionSwitch(v)||(/administracion|administrar mi propiedad/.test(norm(v))?'admin':/planes de arriendo|publicar mi propiedad/.test(norm(v))?'propietario':/postular.*corredor|ser corredor/.test(norm(v))?'corredor':/parcelas|terrenos/.test(norm(v))?'parcelas':/proyectos nuevos|proyectos inmobiliarios/.test(norm(v))?'proyectos':'');if(!S.flow&&next&&next!==section){switchSection(next);if(section==='home')return menu(true);if(section==='propietario'&&ownerIntent(v)==='form')return showOwnerForm(v);if(specialist()||section==='ventas'){sectionMenu();if(specialist()&&!explicitSectionSwitch(v))return askSpecial(v);return;}}if(section==='propietario'&&ownerIntent(v)){S.flow=null;S.await=null;return askSpecial(v);}if(specialist()&&!S.flow&&!S.await)return askSpecial(v);await ensureCatalog();const previous=searchContext();const waitingBudget=S.flow?.name==='rent'&&FLOWS.rent[S.flow.step]?.k==='budget';const u=userSearchCriteria(v,ALL,waitingBudget);if(!S.await&&(!S.flow||['rent','buy'].includes(S.flow.name))&&(/\b(?:metro|linea\s*[1-6]|l[1-6][ab]?)\b/.test(norm(v))||catalogSearchIntent(v,u,previous,waitingBudget))){if(searchCorrection(v,previous))await ensureCatalog(true);return textCatalogSearch(v,u,previous);}if(S.flow||S.await||/compar|favorit|mas barat|ver mas propiedades|gastos comunes|gasto comun|volver al inicio|nueva conversacion|empezar de nuevo|arrendar mi propiedad|proyectos nuevos|parcela|cuanto puedo comprar|me alcanza|hablar con|ejecutivo|cambiar presupuesto|cambiar comuna|ampliar presupuesto|otras comunas/i.test(norm(v)))return route(v);    Object.assign(S.prefs,parse(v));save();return askAI(v);}
-  window.Zumi=Object.assign(window.Zumi||{},{render,ask,open:()=>open(),state:()=>S,context:pageCtx});
+  window.Zumi=Object.assign(window.Zumi||{},{render,ask,open:()=>open(),state:()=>S,release:ZUMI_RELEASE,context:pageCtx});
 
   /* ---------- acciones de botones ---------- */
   function act(a,id,el){
@@ -1588,19 +1587,19 @@
     return {exact,alternatives:[],reason:''};
   }
   function alternativeDescription(result,f,spoken=false){
-    const list=result.alternatives,zone=f.comuna?' en '+f.comuna:f.metro?' cerca del Metro solicitado':'';
+    const list=result.alternatives,zone=f.comuna?' en '+f.comuna:f.metro?' cerca del Metro':'';
     if(!list.length)return '';
     const price=(n)=>spoken?spokenPrice(n,f.moneda):f.moneda==='UF'?'UF '+nf.format(n):money(n);
     if(result.reason==='price'){
-      const first=list[0],min=f.moneda==='UF'?first.uf:first.p,difference=min-f.maximo;
-      return 'No encontré coincidencias exactas dentro de tu presupuesto de '+price(f.maximo)+', pero sí encontré opciones'+zone+' con las demás características. La más económica cuesta '+price(min)+' ('+price(difference)+' sobre tu presupuesto). '+(f.operacion==='rent'?'Los gastos comunes van aparte. ':'')+'Te muestro estas alternativas para que puedas evaluarlas.';
+      const first=list[0],min=f.moneda==='UF'?first.uf:first.p;
+      return 'Tengo opciones'+zone+' desde '+price(min)+', '+price(min-f.maximo)+' sobre tu presupuesto. ¿Las revisamos?';
     }
-    if(result.reason==='commune')return 'No encontré coincidencias exactas'+zone+', pero sí opciones en '+[...new Set(list.map(x=>x.c))].join(' y ')+' que mantienen tus otros requisitos. Te las muestro como alternativas en otras comunas.';
-    return 'No encontré coincidencias exactas'+zone+' con '+f.dormitorios+' dormitorios, pero sí opciones con '+[...new Set(list.map(x=>Number(x.d)))].join(' o ')+' dormitorios que mantienen tus otros requisitos. Te las muestro como alternativas.';
+    if(result.reason==='commune')return 'No hay coincidencias'+zone+'. Tengo alternativas en '+[...new Set(list.map(x=>x.c))].join(' y ')+' dentro de tus filtros.';
+    return 'No hay opciones'+zone+' de '+f.dormitorios+' dormitorios. Tengo alternativas de '+[...new Set(list.map(x=>Number(x.d)))].join(' o ')+' dormitorios.';
   }
   function searchNoResult(f){
     const zone=f.comuna?' en '+f.comuna:'';
-    return f.metro?'No encontré coincidencias verificadas cerca del Metro solicitado. Puede faltar información geográfica. ¿Quieres revisar otra ubicación?':'Revisé el catálogo disponible y no encontré coincidencias exactas ni alternativas cercanas con esos requisitos'+zone+'. ¿Prefieres cambiar el presupuesto, los dormitorios o la comuna?';
+    return f.metro?'No encontré opciones verificadas cerca de ese Metro. ¿Revisamos otro sector?':'No encontré opciones con esos requisitos'+zone+'. ¿Flexibilizamos el presupuesto o la comuna?';
   }
   function searchResultChips(f,result){
     return [...(result.reason==='price'?[{t:'Ver opciones sin tope',q:'Sin límite de presupuesto'}]:[]),'Cambiar presupuesto','Cambiar comuna',...(f.operacion==='rent'?[rentalCta()]:[])];
@@ -1678,7 +1677,7 @@
     setPanelOpen(true);
     g('#zwVoice').classList.add('compact');save();scroll();requestAnimationFrame(scroll);
   }}
-  const VOICE_STYLE='Habla como una asesora chilena de Santiago, con tuteo natural. Usa «ya», «te muestro», «arriendo», «gastos comunes». No uses voseo rioplatense («querés», «tenés»). Pronuncia cien mil pesos (nunca ciento mil), novecientos cincuenta mil pesos y cuatrocientos mil pesos. Nunca digas «cuatrocientos pesos» por 400.000. Respeta literalmente los montos en palabras proporcionados; no leas dígitos ni el símbolo de moneda.';
+  const VOICE_STYLE='Habla como una asesora chilena de Santiago, con tuteo natural. Respuestas breves y precisas: una o dos frases, idealmente menos de 25 palabras. No repitas la solicitud ni menciones limitaciones del catálogo si hay resultados. Una sola pregunta al final. Usa «ya», «te muestro», «arriendo», «gastos comunes». No uses voseo rioplatense («querés», «tenés»). Pronuncia cien mil pesos (nunca ciento mil), novecientos cincuenta mil pesos y cuatrocientos mil pesos. Nunca digas «cuatrocientos pesos» por 400.000. Respeta literalmente los montos en palabras proporcionados; no leas dígitos ni el símbolo de moneda.';
   function spokenNumber(n){
     if(!Number.isFinite(n)||n<0||!Number.isSafeInteger(n))return '';
     const small=['cero','uno','dos','tres','cuatro','cinco','seis','siete','ocho','nueve','diez','once','doce','trece','catorce','quince','dieciséis','diecisiete','dieciocho','diecinueve','veinte','veintiuno','veintidós','veintitrés','veinticuatro','veinticinco','veintiséis','veintisiete','veintiocho','veintinueve'];
@@ -1703,14 +1702,17 @@
     return words?words.replace(/veintiuno$/,'veintiún').replace(/ y uno$/,' y un').replace(/(^| )uno$/,'$1un')+(Math.round(n)%1000000===0&&n>=1000000?' de pesos':n===1?' peso':' pesos'):'por confirmar';
   }
   function voiceRow(x){const currency=x.uf!=null?'UF':'CLP';return {id:x.id,name:x.t,address:x.dir||null,commune:x.c,beds:x.d,baths:x.b,price:x.uf??x.p,currency,precioHablado:spokenPrice(x.uf??x.p,currency),parking:x.e?'Sí':'Por confirmar',commonExpensesCLP:x.gc??null,gastosComunesHablados:spokenPrice(x.gc),kind:x.op==='venta'?'buy':'rent',url:x.href};}
-  function spokenSearchResult(list,total,f={}){
-    if(!total)return 'No encontré coincidencias exactas en el catálogo. ¿Revisamos otras alternativas?' ;
-    const count=total===1?'una':spokenNumber(total);
-    const location=f.comuna?' en '+(communeKey(f.comuna)==='santiago'?'Santiago Centro':f.comuna):'';
-    if(total===1){const x=list[0],r=voiceRow(x);return 'Ya, encontré una opción '+(x.op==='arriendo'?'de arriendo':'en venta')+location+' por '+r.precioHablado+'. '+(x.op==='arriendo'?'Los gastos comunes '+(x.gc!=null?'son de '+r.gastosComunesHablados:'están por confirmar')+'. ':'')+'Te dejé la ficha en pantalla. ¿Quieres revisarla?';}
+  function spokenSearchResult(list,total,f={},spoken=true){
+    if(!total)return searchNoResult(f);
+    const zone=f.comuna?' en '+(communeKey(f.comuna)==='santiago'?'Santiago Centro':f.comuna):f.metro?' cerca del Metro':'';
+    const operation=f.operacion==='buy'?' en venta':' en arriendo';
+    const count=spoken?spokenNumber(total):String(total);
     const prices=list.map(voiceRow),same=prices.every(x=>x.currency===prices[0].currency);
-    const range=same&&total===list.length?' Los valores '+(prices[0].price===prices.at(-1).price?'son de '+prices[0].precioHablado:'van desde '+prices[0].precioHablado+' hasta '+prices.at(-1).precioHablado)+'.':'';
-    return 'Ya, encontré '+count+' opciones '+(f.operacion==='buy'?'en venta':'de arriendo')+location+'.'+range+' Te dejé las fichas en pantalla. ¿Quieres revisar alguna?';
+    const price=x=>spoken?x.precioHablado:x.currency==='UF'?'UF '+nf.format(x.price):money(x.price);
+    const ordered=prices.slice().sort((a,b)=>a.price-b.price),first=ordered[0],last=ordered.at(-1);
+    if(total===1)return 'Tengo una propiedad'+operation+zone+' por '+price(first)+'. ¿Te interesa?';
+    const values=same?(total===2&&list.length===2?' por '+price(first)+' y '+price(last):' desde '+price(first)+(total===list.length&&last.price!==first.price?' hasta '+price(last):'')):'';
+    return 'Tengo '+count+' propiedades'+operation+zone+values+'. ¿Te interesa alguna?';
   }
   function awaitCurrentTranscript(c){
     if(!c.transcriptionPending)return Promise.resolve();
@@ -1775,10 +1777,10 @@
     c.kattyAbort?.abort();c.kattyAbort=null;
     if(c.kattySource){try{c.kattySource.stop();}catch{}c.kattySource=null;}
     if(c.kattyResolve){c.kattyResolve();c.kattyResolve=null;}
-    if(kattyMode(c))c.audioPlaying=false;
+    if(kattyMode(c)||c.verifiedTTS)c.audioPlaying=false;
   }
-  async function playKatty(c,text,intro=false){
-    if(call!==c||!kattyMode(c))return;
+  async function playKatty(c,text,intro=false,onFailure=null){
+    if(call!==c||(!kattyMode(c)&&!onFailure))return;
     stopKattyCall(c);const epoch=c.kattyEpoch,turn=c.turn;
     const valid=()=>call===c&&c.kattyEpoch===epoch&&c.turn===turn;
     const parts=kattyParts(text);if(!parts.length)return;
@@ -1817,13 +1819,13 @@
         });
       }
       if(!valid())return;
-      c.audioPlaying=false;
+      c.audioPlaying=false;c.verifiedTTS=false;
       if(intro){c.greetingStopped=true;finishGreeting(c);}
       else{if(!c.pending&&!c.transcriptionPending&&!c.generating)voiceStatus(c,'listening');continueVoice(c);}
     }catch{
       if(!valid())return;
       stopKattyCall(c);
-      endCall('No pude reproducir la voz Katty. Puedes continuar por texto o volver a llamar cuando esté disponible.');
+      if(onFailure){c.audioPlaying=false;onFailure();}else endCall('No pude reproducir la voz Katty. Puedes continuar por texto o volver a llamar cuando esté disponible.');
     }
   }
   function kattyResponseText(response){
@@ -1884,17 +1886,24 @@
     const line=c.nextSocialLine||c.nextSpokenSearch;
     if(line){
       c.needsResponse=false;c.nextSocialLine=null;c.nextSpokenSearch=null;c.responseTurn=c.turn;
-      add(esc(line),'bot');voiceHistory('assistant',line);
-      voiceContext(c,activeIntentContext(c)+' Última respuesta entregada al cliente: '+JSON.stringify(line)+'. Filtros activos: '+JSON.stringify(c.filters)+'. No repitas ni contradigas esta respuesta.');
+      if(c.displayedSearchTurn!==c.turn)add(esc(line),'bot');voiceHistory('assistant',line);
+      voiceContext(c,activeIntentContext(c)+' Última respuesta entregada al cliente: '+JSON.stringify(line)+'. Filtros activos: '+JSON.stringify(c.filters)+'. No repitas ni contradigas esta respuesta. Responde siempre en una o dos frases breves.');
       if(kattyMode(c)){void playKatty(c,line);return;}
+      if(c.displayedSearchTurn===c.turn&&c.kattyCtx){
+        const turn=c.turn;c.verifiedTTS=true;
+        void playKatty(c,line,false,()=>{if(call!==c||turn!==c.turn)return;c.verifiedTTS=false;sendIsolatedLine(c,line);});return;
+      }
+      sendIsolatedLine(c,line);return;
+    }
+    voiceContext(c,activeIntentContext(c)+' Filtros activos: '+JSON.stringify(c.filters)+'. Si solicita disponibilidad consulta buscar_propiedades antes de responder. No preguntes de nuevo si busca arriendo o compra. Responde con una o dos frases, idealmente 25 palabras; solo una pregunta y sin repetir datos.');
+    c.responseTurn=c.turn;
+    if(voiceSend(c,{type:'response.create',response:{output_modalities:kattyMode(c)?['text']:['audio']}})){c.needsResponse=false;c.generating=true;voiceStatus(c,'thinking');}
+  }
+  function sendIsolatedLine(c,line){
       const job={line,turn:c.turn,started:false,id:null};c.forced=job;c.generating=true;voiceStatus(c,'thinking');
       const sent=voiceSend(c,{type:'response.create',response:{conversation:'none',input:[],output_modalities:['audio'],tool_choice:'none',instructions:VOICE_STYLE+' Lee exactamente esta frase sin agregar, omitir, explicar ni cambiar nada: '+JSON.stringify(line)}});
       if(!sent){forcedVoiceFallback(c,job);return;}
-      c.forcedTimer=setTimeout(()=>forcedVoiceFallback(c,job),8500);return;
-    }
-    voiceContext(c,activeIntentContext(c)+' Filtros activos: '+JSON.stringify(c.filters)+'. Si solicita disponibilidad consulta buscar_propiedades antes de responder. No preguntes de nuevo si busca arriendo o compra.');
-    c.responseTurn=c.turn;
-    if(voiceSend(c,{type:'response.create',response:{output_modalities:kattyMode(c)?['text']:['audio']}})){c.needsResponse=false;c.generating=true;voiceStatus(c,'thinking');}
+      c.forcedTimer=setTimeout(()=>forcedVoiceFallback(c,job),8500);
   }
   function voiceContext(c,text){voiceSend(c,{type:'conversation.item.create',item:{type:'message',role:'system',content:[{type:'input_text',text}]}});}
   function queueVoiceContext(c,text){if(call!==c)return;if(c.intro)c.contextQueue.push(text);else voiceContext(c,text);}
@@ -1974,8 +1983,8 @@
     c.selected=list.length===1?list[0].id:null;S.viewing=c.selected;
     if(list.length){
       list.forEach(x=>c.known.add(x.id));
-      if(exact.length)add('Encontré <b>'+matches.length+' '+(matches.length===1?'propiedad':'propiedades')+'</b> que cumplen tus filtros.');
-      else add(esc(alternativeDescription(result,f)));
+      add(esc(exact.length?spokenSearchResult(exact,matches.length,f,false):alternativeDescription(result,f,false)));
+      c.displayedSearchTurn=c.turn;
       showCards(list);compactVoice();
       if(!exact.length)chips(searchResultChips(f,result));
     }else{S.last=[];save();compactVoice();chips(searchResultChips(f,result));}
@@ -2068,7 +2077,7 @@
     finally{
       c.pending--;if(call!==c)return;
       voiceSend(c,{type:'conversation.item.create',item:{type:'function_call_output',call_id:j.call_id,output:JSON.stringify(out||{error:'consulta_cancelada'})}});
-      if(turn===(c.turn||0)&&!(c.lastSearchTurn===turn&&c.forced)&&!c.audioPlaying)c.needsResponse=true;continueVoice(c);
+      if(turn===(c.turn||0)&&!(c.lastSearchTurn===turn&&(c.forced||c.verifiedTTS||c.displayedSearchTurn===turn&&!c.nextSpokenSearch))&&!c.audioPlaying)c.needsResponse=true;continueVoice(c);
     }
   }
   function endCall(msg){
@@ -2081,10 +2090,10 @@
     if(call){g('#zwVoice').classList.toggle('compact');return;}
     // Unlock Web Audio on the user's click, before awaiting network or mic.
     let kattyCtx=null;const unlock=()=>{try{const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return null;const ctx=new AC();void ctx.resume().catch(()=>{});return ctx;}catch{return null;}};
-    if(liveControl.voice==='katty')kattyCtx=unlock();
+    kattyCtx=unlock();
     await refreshControl();if(call){if(kattyCtx)void kattyCtx.close().catch(()=>{});return;}if(!liveControl.calls_enabled){if(kattyCtx)void kattyCtx.close().catch(()=>{});add('Las llamadas están temporalmente pausadas. Podemos seguir conversando por texto.');return;}stopSpeech();
     if(liveControl.voice==='katty'&&!kattyCtx)kattyCtx=unlock();
-    if(liveControl.voice!=='katty'&&kattyCtx){void kattyCtx.close().catch(()=>{});kattyCtx=null;}
+
     if(liveControl.voice==='katty'&&!kattyCtx){add('Este navegador no admite la reproducción de Katty. Puedes seguir por texto.','sys');return;}
     const c={abort:new AbortController(),secs:0,calls:new Set(),known:new Set(),filters:searchContext(),pending:0,generating:false,needsResponse:false,intro:true,muted:false,manualTurns:false,greetingSent:false,channelReady:false,audioAttached:false,playbackReady:false,greetingStarted:false,greetingStopped:false,audioPlaying:false,contextQueue:[],spokenItems:new Set(),seenTranscripts:new Set()};
     call=c;c.settings={...liveControl};c.kattyCtx=kattyCtx;c.usageResponses=new Set();c.startedAt=performance.now();c.turn=0;metric('call_attempt',null,null,'voice');g('#zwVoice').classList.remove('compact');g('#zwVoice').classList.add('on');g('#zwVst').textContent='Conectando…';g('#zwVsub').textContent='Preparando la conversación';g('#zwBars').style.visibility='hidden';g('#zwVt').textContent='00:00 / '+formatCallTime(c.settings.max_call_seconds);
@@ -2130,7 +2139,7 @@
           if(vad?.create_response===false){c.manualTurns=true;sendGreeting(c);}
         }
         if(j.type==='input_audio_buffer.speech_started'&&!c.intro&&!c.muted){
-          if(kattyMode(c))stopKattyCall(c);
+          if(kattyMode(c)||c.verifiedTTS){stopKattyCall(c);c.verifiedTTS=false;}
           clearForcedVoice(c);c.lastUser='';c.turn=(c.turn||0)+1;c.needsResponse=false;c.nextSocialLine=null;c.nextSpokenSearch=null;c.latencyAt=null;c.transcriptionPending=true;
           if(j.item_id){c.spokenItems.add(j.item_id);c.activeSpeechItem=j.item_id;}voiceStatus(c,'hearing');
         }
@@ -2153,7 +2162,7 @@
             add(esc(words),'me');voiceHistory('user',words);acceptVoiceTurn(c,words);
           }else if(!c.intro&&!c.generating&&!c.audioPlaying)voiceStatus(c,'listening');
         }
-        if(!kattyMode(c)&&j.type==='response.output_audio_transcript.done'&&j.transcript&&!c.forced&&(!c.lastForcedId||j.response_id!==c.lastForcedId)&&!c.browserSpeaking){add(esc(j.transcript),'bot');voiceHistory('assistant',j.transcript);}
+        if(!kattyMode(c)&&j.type==='response.output_audio_transcript.done'&&j.transcript&&!c.forced&&(!c.lastForcedId||j.response_id!==c.lastForcedId)&&!c.browserSpeaking&&!c.verifiedTTS){add(esc(j.transcript),'bot');voiceHistory('assistant',j.transcript);}
         if(j.type==='response.created'){
           c.generating=true;
           if(c.forced&&!c.forced.id){c.forced.id=j.response?.id;c.lastForcedId=c.forced.id;}
@@ -2161,7 +2170,7 @@
           if(!c.intro)voiceStatus(c,'thinking');
         }
         if(!kattyMode(c)&&j.type==='output_audio_buffer.started'){
-          if(c.browserSpeaking){voiceSend(c,{type:'response.cancel'});return;}
+          if(c.browserSpeaking||c.verifiedTTS){voiceSend(c,{type:'response.cancel'});return;}
           c.audioPlaying=true;
           if(c.forced&&(!c.forced.id||j.response_id===c.forced.id)){c.forced.started=true;clearTimeout(c.forcedTimer);}
           if(c.intro&&c.greetingSent&&(!c.greetingResponseId||j.response_id===c.greetingResponseId)){c.greetingStarted=true;metric('greeting_latency',performance.now()-c.startedAt,null,'voice');voiceStatus(c,'greeting');}
@@ -2171,6 +2180,7 @@
           const u=j.response?.usage,rid=j.response?.id;
           if(u&&rid&&!c.usageResponses.has(rid)){c.usageResponses.add(rid);for(const [ev,v] of [['voice_input_audio',u.input_token_details?.audio_tokens],['voice_output_audio',u.output_token_details?.audio_tokens],['voice_input_text',u.input_token_details?.text_tokens],['voice_output_text',u.output_token_details?.text_tokens]])if(Number.isInteger(v)&&v>=0)metric(ev,v,null,'voice');}
           c.generating=false;
+          if(c.verifiedTTS)return;
           if(c.forced&&(!c.forced.id||rid===c.forced.id)&&j.response?.status!=='completed'&&!c.forced.started){forcedVoiceFallback(c,c.forced);return;}
           if(kattyMode(c)){
             const response=j.response;
@@ -2188,13 +2198,13 @@
           }
         }
         if(!kattyMode(c)&&j.type==='output_audio_buffer.stopped'){
-          if(c.browserSpeaking)return;
+          if(c.browserSpeaking||c.verifiedTTS)return;
           c.audioPlaying=false;
           if(c.forced&&(!c.forced.id||j.response_id===c.forced.id)&&c.forced.started)clearForcedVoice(c);
           if(c.intro&&c.greetingStarted&&(!c.greetingResponseId||j.response_id===c.greetingResponseId)){c.greetingStopped=true;finishGreeting(c);}
           else if(!c.intro){if(!c.generating&&!c.pending&&!c.transcriptionPending)voiceStatus(c,'listening');continueVoice(c);}
         }
-        if(!kattyMode(c)&&j.type==='output_audio_buffer.cleared'&&!c.intro&&!c.browserSpeaking){c.audioPlaying=false;continueVoice(c);}
+        if(!kattyMode(c)&&j.type==='output_audio_buffer.cleared'&&!c.intro&&!c.browserSpeaking&&!c.verifiedTTS){c.audioPlaying=false;continueVoice(c);}
         if(j.type==='response.function_call_arguments.done'&&!c.intro)void runVoiceTool(c,j);
         if(j.type==='error'){
           c.generating=false;
