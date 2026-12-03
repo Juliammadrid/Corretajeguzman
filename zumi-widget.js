@@ -16,7 +16,7 @@
   let homeMinimized=false;
   const WA=['56944637680','56944717233'];
   const KEY='zumi_v2_live';
-  const ZUMI_RELEASE='20261202-voice-property-viewer';
+  const ZUMI_RELEASE='20261202-voice-intent-and-tour';
   const nf=new Intl.NumberFormat('es-CL');
   const $$=(r,s)=>r.querySelector(s);
   const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -1429,7 +1429,7 @@
     const b=e.target.closest('[data-act],[data-q]');if(!b)return;
     if(b.dataset.q){e.preventDefault();return ask(b.dataset.q);}
     if(b.tagName==='A'&&b.dataset.act==='view'){
-      if(call&&byId(b.dataset.id)){e.preventDefault();call.known.add(b.dataset.id);openVoiceProperty(call,byId(b.dataset.id));return;}
+      if(call&&byId(b.dataset.id)){e.preventDefault();const x=byId(b.dataset.id);call.known.add(x.id);if(openVoiceProperty(call,x)){speakOpenedProperty(call,x);}return;}
       // Text chat: navigate normally in this tab and leave the launcher closed.
       act('view',b.dataset.id);return;
     }
@@ -1508,7 +1508,7 @@
     const t=norm(words).replace(/[¿?¡!.,;:]/g,' ').replace(/\s+/g,' ').trim();
     if(/\b(?:no (?:quiero|busco|me interesa|deseo) (?:comprar|compra)|solo (?:busco |quiero )?(?:arriendo|arrendar|alquiler)|no (?:en )?venta|no comprar)\b/.test(t))return 'rent';
     if(/\b(?:no (?:quiero|busco|me interesa|deseo) (?:arrendar|arriendo|alquiler)|solo (?:busco |quiero )?(?:comprar|compra|venta)|no arrendar)\b/.test(t))return 'buy';
-    const buy=/\b(?:comprar|compra|en venta|ventas)\b/.test(t),rent=/\b(?:arriendo|arrendar|alquiler|alquilar)\b/.test(t);
+    const buy=/\b(?:comprar|compra|en venta|ventas?)\b/.test(t),rent=/\b(?:arriendo|arrendar|alquiler|alquilar)\b/.test(t);
     if(buy&&rent){
       if(/\b(?:ahora|mejor|prefiero|cambiar a)\s+(?:quiero |busco )?(?:comprar|compra|ventas?)\b/.test(t))return 'buy';
       if(/\b(?:ahora|mejor|prefiero|cambiar a)\s+(?:quiero |busco )?(?:arrendar|arriendo|alquiler)\b/.test(t))return 'rent';
@@ -1569,7 +1569,8 @@
     else if((open||visit||detail||nearby)&&rows.length>1&&!u.dormitorios&&!u.banos&&!u.tipo)return {kind:'clarify',rows};
     if(matches===null)return null;
     if(matches.length!==1)return {kind:'clarify',rows:matches.length?matches:rows};
-    return {kind:visit?'visit':open?'open':nearby?'nearby':detail?'detail':'select',property:matches[0]};
+    const showListing=/\b(?:muestrame|mostrar|muestres|ver|quiero ver)\b/.test(t)&&(priceRef||ord||cheapest||deictic)&&!detail&&!nearby;
+    return {kind:visit?'visit':open?'open':nearby?'nearby':detail?'detail':'select',openOnCall:!!showListing,property:matches[0]};
   }
   function propertyAnswer(x,words,spoken=false){
     const t=normalizedSearchText(words);
@@ -1585,7 +1586,25 @@
     if(/\bcuanto (?:sale|cuesta|vale|es)\b/.test(t))return 'El valor es '+price+'.';
     return 'Esta es la propiedad de '+price+(x.op==='arriendo'&&x.gc!=null?', con '+gc+' de gastos comunes':'')+'. ¿Agendamos una visita?';
   }
+  function propertyOpeningSummary(x,spoken=false){
+    const price=x.uf!=null?(spoken?spokenPrice(x.uf,'UF'):'UF '+nf.format(x.uf)):(spoken?spokenPrice(x.p):money(x.p));
+    const gc=x.gc!=null?(spoken?spokenPrice(x.gc):money(x.gc)):null;
+    const commune=communeKey(x.c)==='santiago'?'Santiago Centro':x.c;
+    const location=commune?' en '+commune:'';
+    let line='Te muestro esta propiedad'+location+' por '+price+(x.op==='arriendo'&&gc?', más '+gc+' de gastos comunes':'')+'.';
+    const metro=(Array.isArray(x.nearbyMetro)?x.nearbyMetro:[]).filter(m=>m.name&&Number.isFinite(m.distanceMeters)&&m.distanceMeters>=0&&m.distanceMeters<=800).sort((a,b)=>a.distanceMeters-b.distanceMeters)[0];
+    if(metro)line+=' Está cerca del Metro '+metro.name+'.';
+    else if(x.op==='arriendo'&&!gc&&x.d!=null&&x.b!=null)line+=' Tiene '+x.d+(x.d===1?' dormitorio':' dormitorios')+' y '+x.b+(x.b===1?' baño.':' baños.');
+    else if(x.op==='venta'&&x.d!=null)line+=' Tiene '+x.d+(x.d===1?' dormitorio.':' dormitorios.');
+    return line;
+  }
+  function speakOpenedProperty(c,x){
+    c.visitOfferedFor=null;c.resolvedPropertyTurn=c.turn;
+    add(esc(propertyOpeningSummary(x,false)),'bot');c.displayedSearchTurn=c.turn;
+    c.nextSocialLine=null;c.nextSpokenSearch=propertyOpeningSummary(x,true);c.needsResponse=true;continueVoice(c);
+  }
   function currentReference(words,filters){
+    if(!filters.operacion)return null;
     const operation=filters.operacion==='buy'?'venta':'arriendo';
     const rows=(S.last||[]).map(byId).filter(x=>x&&x.op===operation);
     const selected=byId(S.viewing)||byId(pagePropertyId());
@@ -1607,11 +1626,10 @@
     c.awaitingGreetingAnswer=false;c.needsResponse=false;
     if(ref.kind==='clarify'){c.nextSpokenSearch='¿Cuál propiedad te interesa? Dime el precio o el número de la opción.';c.needsResponse=true;continueVoice(c);return;}
     const x=ref.property;selectListing(x,c);c.resolvedPropertyTurn=c.turn;
-    if(ref.kind==='open'){
-      const opened=openVoiceProperty(c,x);const line=opened?'Ya, te abrí la ficha. Seguimos conversando.':'No pude abrir la ficha. Te dejo el enlace.';
-      add(esc(line),'bot');c.displayedSearchTurn=c.turn;
-      if(!opened)chips([{t:'Ver propiedad',href:x.href,blank:true}]);
-      c.nextSpokenSearch=line;c.needsResponse=true;continueVoice(c);return;
+    if(ref.kind==='open'||ref.openOnCall){
+      if(openVoiceProperty(c,x)){speakOpenedProperty(c,x);return;}
+      const line='No pude abrir la ficha. Te dejo el enlace.';add(esc(line),'bot');c.displayedSearchTurn=c.turn;
+      chips([{t:'Ver propiedad',href:x.href,blank:true}]);c.nextSpokenSearch=line;c.needsResponse=true;continueVoice(c);return;
     }
     if(ref.kind==='nearby'){const cats=voiceNearbyIntent(v,c)||VOICE_NEARBY_CATEGORIES.filter(([re])=>re.test(norm(v)));if(cats.length){void voiceNearby(c,v,cats);return;}}
     if(ref.kind==='visit'){showVisitForm(x);c.displayedSearchTurn=c.turn;c.nextSpokenSearch='Te dejé el formulario para coordinar la visita.';c.needsResponse=true;continueVoice(c);return;}
@@ -1815,7 +1833,7 @@
     if(domain==='ventas')return 'Cuéntame, ¿en qué comuna estás buscando comprar?';
     if(domain==='solicitud')return 'Cuéntame, ¿en qué te puedo ayudar con tu solicitud de arriendo?';
     if(domain==='simulador')return 'Cuéntame, ¿quieres saber cuánto podrías comprar?';
-    return 'Cuéntame, ¿qué estás buscando? ¿Arrendar, comprar o quizás una parcela?';
+    return '¿Buscas arrendar o comprar una propiedad?';
   }
   function socialIntroReply(v,onProperty,domain){
     const q=norm(v).replace(/[^a-z0-9 ]/g,' ').replace(/\s+/g,' ').trim();
@@ -1940,6 +1958,7 @@
   }
   function voiceSend(c,event){if(call===c&&c.dc?.readyState==='open'){c.dc.send(JSON.stringify(event));return true;}return false;}
   function activeIntentContext(c){
+    if(!c.intentConfirmed)return 'Aún no sabemos si busca arriendo o compra. Pregunta qué operación desea antes de buscar; no asumas arriendo.';
     return c.filters?.operacion==='buy'?'El cliente busca COMPRA. No cambies a arriendo sin solicitud expresa.':'El cliente busca ARRIENDO. No preguntes si quiere comprar, no sugieras ventas, proyectos ni parcelas y no cambies la operación sin solicitud expresa.';
   }
   function clearForcedVoice(c){
@@ -1975,7 +1994,7 @@
       }
       sendIsolatedLine(c,line);return;
     }
-    voiceContext(c,activeIntentContext(c)+' Filtros activos: '+JSON.stringify(c.filters)+'. Si solicita disponibilidad consulta buscar_propiedades antes de responder. Si el cliente seleccionó una ficha, contesta sobre esa ficha; no conviertas su precio en presupuesto ni repitas la búsqueda. No preguntes de nuevo si busca arriendo o compra. Responde con una o dos frases, idealmente 25 palabras; solo una pregunta y sin repetir datos.');
+    voiceContext(c,activeIntentContext(c)+' Filtros activos: '+JSON.stringify(c.filters)+'. Si solicita disponibilidad consulta buscar_propiedades antes de responder, solo después de confirmar la operación. Si el cliente seleccionó una ficha, contesta sobre esa ficha; no conviertas su precio en presupuesto ni repitas la búsqueda. No vuelvas a preguntar la operación si ya se confirmó. Responde con una o dos frases, idealmente 25 palabras; solo una pregunta y sin repetir datos.');
     c.responseTurn=c.turn;
     if(voiceSend(c,{type:'response.create',response:{output_modalities:kattyMode(c)?['text']:['audio']}})){c.needsResponse=false;c.generating=true;voiceStatus(c,'thinking');}
   }
@@ -2084,14 +2103,51 @@
     }catch{line='No pude completar la búsqueda. ¿Intentamos nuevamente?';}
     finally{c.pending--;if(valid()&&line){c.nextSocialLine=null;c.nextSpokenSearch=line;c.needsResponse=true;}if(call===c)continueVoice(c);}
   }
+  function voiceOperationChoice(words,previous){
+    const t=norm(words);
+    if(/\b(?:arriendo|arrendar|alquiler|alquilar)\b/.test(t)&&/\b(?:venta|ventas|comprar|compra)\b/.test(t)&&!/\b(?:solo|no quiero|no busco|prefiero|ahora quiero|mejor)\b/.test(t))return undefined;
+    return explicitSearchOperation(words,previous);
+  }
+  function voiceIntentStep(c,words){
+    if(specialist())return false;
+    const q=norm(words),op=voiceOperationChoice(words,c.filters.operacion);
+    if(/\b(?:arrendar mi|vender mi|administrar mi|publicar mi|proyectos? nuevos|parcelas?|terrenos?)\b/.test(q))return false;
+    if(!c.intentConfirmed){
+      if(!op){
+        if(catalogSearchIntent(words,userSearchCriteria(words,ALL,false),c.filters,false))c.pendingIntentSearch=words;
+        c.awaitingGreetingAnswer=false;c.nextSocialLine=(socialIntroReply(words,false,'home')||'¿Buscas arrendar o comprar una propiedad?');c.needsResponse=true;continueVoice(c);return true;
+      }
+      const prior=c.filters.operacion||c.previousOperation;
+      if(prior&&prior!==op){c.filters={operacion:op};S.last=[];S.viewing=null;c.selected=null;c.known.clear();c.viewer?.close();}
+      else c.filters={...c.filters,operacion:op};
+      c.intentConfirmed=true;c.awaitingGreetingAnswer=false;applyVoiceFilters(c.filters);
+      const pending=c.pendingIntentSearch;c.pendingIntentSearch=null;
+      const criteria=userSearchCriteria(words,ALL,false);
+      const specific=!!(criteria.comuna||criteria.tipo||criteria.maximo||criteria.dormitorios!=null||criteria.banos!=null||/\bmetro\b/.test(q));
+      if(specific||pending){
+        const combined=specific?words:(pending+' '+(op==='buy'?' en venta':' en arriendo'));
+        c.lastUser=combined;void directVoiceSearch(c,combined);return true;
+      }
+      c.nextSocialLine=op==='buy'?'Perfecto. ¿En qué comuna te gustaría comprar?':'Perfecto. ¿En qué comuna buscas arriendo?';c.needsResponse=true;continueVoice(c);return true;
+    }
+    if(op&&op!==c.filters.operacion){
+      const criteria=userSearchCriteria(words,ALL,false);
+      c.viewer?.close();c.filters={operacion:op};S.last=[];S.viewing=null;c.selected=null;c.known.clear();c.visitOfferedFor=null;applyVoiceFilters(c.filters);
+      if(!(criteria.comuna||criteria.tipo||criteria.maximo||criteria.dormitorios!=null||criteria.banos!=null)){
+        c.nextSocialLine=op==='buy'?'Perfecto. ¿En qué comuna te gustaría comprar?':'Perfecto. ¿En qué comuna buscas arriendo?';c.needsResponse=true;continueVoice(c);return true;
+      }
+    }
+    return false;
+  }
   function acceptVoiceTurn(c,words){
     if(call!==c||c.intro||!/[\p{L}\p{N}]/u.test(words))return;
     c.lastUser=words;metric('message',null,null,'voice');
     const q=norm(words).replace(/[^a-z0-9 ]/g,' ').replace(/\s+/g,' ').trim();
     if(c.viewer&&/^(?:(?:puedes |podrias |quiero |por favor )?)(?:cerrar|cierra|cerrala|volver|regresar|vuelve|regresa|salir)(?:\b|$)/.test(q)){c.viewer.close();c.nextSpokenSearch='Ya, volvimos al chat.';c.needsResponse=true;continueVoice(c);return;}
-    if(c.awaitingGreetingAnswer&&/^(?:hola )?(?:(?:zumi|sumi|summy) )?(?:(?:muy |todo |super )?bien|excelente|perfecto|gracias)(?: gracias)?(?: y tu)?$/.test(q)){c.awaitingGreetingAnswer=false;c.nextSocialLine='Bien, gracias. ¿En qué te ayudo?';c.needsResponse=true;continueVoice(c);return;}
+    if(c.awaitingGreetingAnswer&&/^(?:hola )?(?:(?:zumi|sumi|summy) )?(?:(?:muy |todo |super )?bien|excelente|perfecto|gracias)(?: gracias)?(?: y tu)?$/.test(q)){c.awaitingGreetingAnswer=false;c.nextSocialLine='Bien, gracias. '+(!c.intentConfirmed?'¿Buscas arrendar o comprar una propiedad?':nextServiceQuestion(!!pagePropertyId(),section));c.needsResponse=true;continueVoice(c);return;}
     if(c.visitOfferedFor&&/^(?:si|si claro|dale|claro|por supuesto|bueno|perfecto|si por favor|ya|ok|de acuerdo)$/.test(q)){const x=byId(c.visitOfferedFor);if(x&&x.id===S.viewing){c.visitOfferedFor=null;void propertySelectionVoice(c,words,{kind:'visit',property:x});return;}}
     if(rentalIntent(words)){c.awaitingGreetingAnswer=false;showRentalForm();c.nextSocialLine='Ya, te dejé el formulario en pantalla. Puedes completarlo aquí mismo y enviarlo cuando estés listo.';c.needsResponse=true;continueVoice(c);return;}
+    if(voiceIntentStep(c,words))return;
     if(!specialist()&&catalogAvailable){const ref=currentReference(words,c.filters);if(ref){void propertySelectionVoice(c,words,ref);return;}}
     const nearby=voiceNearbyIntent(words,c);if(nearby){c.awaitingGreetingAnswer=false;c.needsResponse=false;void voiceNearby(c,words,nearby);return;}
     if(!specialist()&&catalogSearchIntent(words,userSearchCriteria(words,ALL,false),c.filters,false)){c.viewer?.close();c.visitOfferedFor=null;c.awaitingGreetingAnswer=false;void directVoiceSearch(c,words);return;}
@@ -2106,6 +2162,7 @@
     if(c.viewer){c.viewer.remove();c.viewer=null;}
     const dialog=document.createElement('dialog');dialog.dataset.propertyId=x.id;dialog.setAttribute('aria-label','Ficha de propiedad');dialog.style.cssText='position:fixed;inset:0;width:100%;height:100%;max-width:100%;max-height:100%;margin:0;padding:0;border:0;background:white;color:#33214d;';
     const bar=document.createElement('div');bar.style.cssText='display:flex;flex-wrap:wrap;gap:8px;padding:12px;background:#f3ecff';
+    const summary=document.createElement('div');summary.textContent=propertyOpeningSummary(x,false);summary.style.cssText='flex-basis:100%;font:600 14px/1.45 system-ui;color:#33214d';bar.append(summary);
     for(const [label,fn] of [['Volver a Zumi',()=>dialog.close()],['Finalizar llamada',()=>endCall('Llamada finalizada')]]){const b=document.createElement('button');b.type='button';b.textContent=label;b.style.cssText='padding:10px 14px;border:0;border-radius:20px;background:#7138c8;color:white;font:600 14px system-ui';b.onclick=fn;bar.append(b);}
     const label=document.createElement('span');label.textContent='● Llamada activa con Zumi';label.style.cssText='align-self:center;color:#5832a8;font:600 13px system-ui;padding:0 6px';bar.append(label);
     const mic=document.createElement('button');mic.type='button';mic.textContent=c.muted?'Activar micrófono':'Silenciar micrófono';mic.style.cssText='padding:10px 14px;border:1px solid #7138c8;border-radius:20px;background:white;color:#7138c8;font:600 13px system-ui';mic.onclick=()=>{c.muted=!c.muted;syncCallMic(c);mic.textContent=c.muted?'Activar micrófono':'Silenciar micrófono';};bar.append(mic);
@@ -2123,6 +2180,7 @@
       const a=JSON.parse(j.arguments||'{}');
       if(j.name==='buscar_propiedades'){
         await awaitCurrentTranscript(c);if(call!==c)return;if(turn!==(c.turn||0)){out={error:'interrumpido'};return;}
+        if(!c.intentConfirmed&&!specialist()){out={error:'operacion_pendiente',mensaje:'Pregunta si busca arrendar o comprar antes de buscar.'};return;}
         if(c.resolvedPropertyTurn===turn){out={error:'propiedad_ya_seleccionada',mensaje:'La acción sobre la ficha ya fue resuelta. No repitas la búsqueda.'};return;}
         if(c.lastSearchTurn===turn&&c.lastSearchResult){out=c.lastSearchResult;return;}
         c.viewer?.close();compactVoice();const f=mergeVoiceFilters(c,a);
@@ -2152,7 +2210,7 @@
       }else if(j.name==='abrir_ficha'||j.name==='consultar_ficha'||j.name==='preparar_visita'){
         const id=String(a.id||c.selected||S.viewing||'');const x=byId(id);
         if(!x||!c.known.has(id))out={error:'ficha_no_identificada',mensaje:'Pregunta cuál de las propiedades mostradas desea.'};
-        else if(j.name==='abrir_ficha')out={fichaAbierta:openVoiceProperty(c,x),propiedad:voiceRow(x)};
+        else if(j.name==='abrir_ficha'){const opened=openVoiceProperty(c,x);out={fichaAbierta:opened,propiedad:voiceRow(x)};if(opened)speakOpenedProperty(c,x);}
         else if(j.name==='consultar_ficha'){
           c.selected=x.id;S.viewing=x.id;save();out=voiceRow(x);
           try{const res=await fetch('/api/properties?id='+encodeURIComponent(id),{signal:c.abort.signal});if(res.ok){const detail=(await res.json()).properties?.find(v=>v.id===id);if(detail)out={...out,superficieUtil:detail.usableArea,descripcion:String(detail.description||'').slice(0,1000)};}}catch{}
@@ -2185,6 +2243,7 @@
 
     if(liveControl.voice==='katty'&&!kattyCtx){add('Este navegador no admite la reproducción de Katty. Puedes seguir por texto.','sys');return;}
     const c={abort:new AbortController(),secs:0,calls:new Set(),known:new Set(),filters:searchContext(),pending:0,generating:false,needsResponse:false,intro:true,muted:false,manualTurns:false,greetingSent:false,channelReady:false,audioAttached:false,playbackReady:false,greetingStarted:false,greetingStopped:false,audioPlaying:false,contextQueue:[],spokenItems:new Set(),seenTranscripts:new Set()};
+    c.previousOperation=S.voiceOperation;c.intentConfirmed=section==='ventas'||section==='arriendos'||!!pagePropertyId();if(!c.intentConfirmed&&!specialist()){delete c.filters.operacion;}
     call=c;c.settings={...liveControl};c.kattyCtx=kattyCtx;c.usageResponses=new Set();c.startedAt=performance.now();c.turn=0;metric('call_attempt',null,null,'voice');g('#zwVoice').classList.remove('compact');g('#zwVoice').classList.add('on');g('#zwVst').textContent='Conectando…';g('#zwVsub').textContent='Preparando la conversación';g('#zwBars').style.visibility='hidden';g('#zwVt').textContent='00:00 / '+formatCallTime(c.settings.max_call_seconds);
     c.timeout=setTimeout(()=>{if(call===c)endCall('No pude conectar la llamada. Inténtalo nuevamente.');},35000);
     try{
@@ -2211,7 +2270,7 @@
           if(call!==c)return;
           const recent=(S.last||[]).map(byId).filter(Boolean).slice(0,3);recent.forEach(x=>c.known.add(x.id));
           const selected=byId(pagePropertyId()||S.viewing);if(selected){c.known.add(selected.id);c.selected=selected.id;}
-          const context='Contexto guardado, no es una solicitud nueva: '+JSON.stringify({seccion:section,filtros:c.filters,propiedadesMostradas:recent.map(voiceRow),ficha:selected?voiceRow(selected):null,conversacion:(S.hist||[]).slice(-8)})+'. Después del saludo espera una intervención real del cliente. Nunca expliques limitaciones del catálogo sin que el cliente haya solicitado buscar. Mantén la operación vigente. No preguntes de nuevo arriendo o compra ni sugieras ventas a quien busca arriendo. Solo cambia si el cliente lo pide expresamente. Para buscar usa buscar_propiedades y sus resultados verificados, incluso si el cliente solo menciona un tipo de propiedad (por ejemplo algún local comercial) sin comuna ni presupuesto. Nunca exijas presupuesto para buscar. Si cambia de tipo, no arrastres filtros anteriores salvo solicitud expresa. Si cambia de comuna o hace una nueva búsqueda con comuna y precio, elimina los dormitorios anteriores salvo que pida conservarlos. Mantén el presupuesto como preferencia hasta que indique otro o pida quitarlo; si no hay coincidencias exactas muestra alternativas verificadas y explica la diferencia. Si cuestiona el resultado vuelve a consultar el catálogo. No apliques requisitos no pedidos. Si dice propiedad o inmueble no es un tipo. '+VOICE_STYLE;
+          const context='Contexto guardado, no es una solicitud nueva: '+JSON.stringify({seccion:section,filtros:c.filters,propiedadesMostradas:recent.map(voiceRow),ficha:selected?voiceRow(selected):null,conversacion:(S.hist||[]).slice(-8)})+'. Después del saludo espera una intervención real del cliente. Nunca expliques limitaciones del catálogo sin que el cliente haya solicitado buscar. Si la operación aún no se confirmó en esta llamada, pregunta si busca arriendo o compra. Después de confirmarla, mantén la operación vigente; no vuelvas a preguntarlo ni sugieras ventas a quien busca arriendo. Solo cambia si el cliente lo pide expresamente. Para buscar usa buscar_propiedades y sus resultados verificados, incluso si el cliente solo menciona un tipo de propiedad (por ejemplo algún local comercial) sin comuna ni presupuesto. Nunca exijas presupuesto para buscar. Si cambia de tipo, no arrastres filtros anteriores salvo solicitud expresa. Si cambia de comuna o hace una nueva búsqueda con comuna y precio, elimina los dormitorios anteriores salvo que pida conservarlos. Mantén el presupuesto como preferencia hasta que indique otro o pida quitarlo; si no hay coincidencias exactas muestra alternativas verificadas y explica la diferencia. Si cuestiona el resultado vuelve a consultar el catálogo. No apliques requisitos no pedidos. Si dice propiedad o inmueble no es un tipo. '+VOICE_STYLE;
           queueVoiceContext(c,context);
         });
         void knowledgeReady.then(k=>{
