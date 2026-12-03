@@ -16,7 +16,7 @@
   let homeMinimized=false;
   const WA=['56944637680','56944717233'];
   const KEY='zumi_v2_live';
-  const ZUMI_RELEASE='20261202-property-selection';
+  const ZUMI_RELEASE='20261202-voice-property-viewer';
   const nf=new Intl.NumberFormat('es-CL');
   const $$=(r,s)=>r.querySelector(s);
   const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -1553,7 +1553,8 @@
     const ordinal={primera:0,primero:0,segunda:1,segundo:1,tercera:2,tercero:2,cuarta:3,cuarto:3,quinta:4,quinto:4,sexta:5,sexto:5,ultima:rows.length-1,ultimo:rows.length-1};
     const priceRef=/\b(?:la|el|esa|ese|esta|este|opcion|propiedad|departamento|depto|casa)\s+(?:(?:que cuesta|que vale|de|por|a)\s+)?(?:\$?\s*\d|cien\b|ciento\b|doscientos\b|trescientos\b|cuatrocientos\b|quinientos\b|seiscientos\b|setecientos\b|ochocientos\b|novecientos\b)/.test(t);
     const cheapest=/\b(?:la|el|esa|ese)\s+mas\s+(?:barat[ao]|economic[ao])\b/.test(t);
-    const visit=/\b(?:agendar|coordinar|solicitar|reservar|visitar)\b/.test(t)&&/\b(?:visita|visitar)\b/.test(t);
+    const visit=/\b(?:agendar|agendemos|agendarla|agendarlo|coordinar|coordinemos|solicitar|reservar|visitar|visitarla|visitarlo)\b/.test(t)&&/\b(?:visita|visitar|visitarla|visitarlo|agendemos|agendarla|agendarlo)\b/.test(t);
+    const open=/\b(?:abre|abrir|abreme|abrela|abrelo|abras|entra|entrar|llevame|ir|navegar)\b/.test(t)&&/\b(?:ficha|propiedad|departamento|depto|casa|pagina|enlace|link|primera|segunda|tercera|ultima|esa|ese)\b/.test(t)||/\b(?:abrela|abrelo|abreme la|abreme el)\b/.test(t)||/\b(?:ver|muestrame|mostrar|quiero ver)\s+(?:la |su |esa |esta )?(?:ficha|pagina completa)\b/.test(t);
     const detail=/\b(?:gastos? comunes?|cuanto (?:sale|cuesta|vale|es)|direccion|donde (?:queda|esta)|ubicacion|cuantos? (?:dormitorios|banos)|estacionamiento|superficie|metros cuadrados|mascotas?|mas (?:informacion|detalles)|hablame|cuentame|detalles|ficha|fotos)\b/.test(t);
     const deictic=/\b(?:esa|ese|esta|este|aquella|aquel|la misma|el mismo)\b/.test(t);
     const select=/\b(?:muestrame|mostrar|muestres|ver|abre|abrir|me interesa|me gusta|quiero conocer|elijo|prefiero|quiero esa|quiero ese|la quiero|lo quiero)\b/.test(t);
@@ -1563,12 +1564,12 @@
     else if(ord){const k=ord[1],i=ordinal[k]??Number(k)-1;matches=rows[i]?[rows[i]]:[];}
     else if(cheapest){const priced=rows.filter(x=>f.moneda==='UF'?Number.isFinite(x.uf):Number.isFinite(x.p)),price=x=>f.moneda==='UF'?x.uf:x.p;const min=Math.min(...priced.map(price));matches=priced.filter(x=>price(x)===min);}
     else if(!deictic&&/\b(?:quiero|necesito|muestrame|buscar)\b/.test(t)&&(u.tipo||u.dormitorios!=null||u.banos!=null||u.estacionamiento))return null;
-    else if((visit||detail||nearby||select&&deictic)&&selected)matches=[selected];
-    else if((visit||detail||nearby)&&rows.length===1)matches=rows;
-    else if((visit||detail||nearby)&&rows.length>1&&!u.dormitorios&&!u.banos&&!u.tipo)return {kind:'clarify',rows};
+    else if((open||visit||detail||nearby||select&&deictic)&&selected)matches=[selected];
+    else if((open||visit||detail||nearby)&&rows.length===1)matches=rows;
+    else if((open||visit||detail||nearby)&&rows.length>1&&!u.dormitorios&&!u.banos&&!u.tipo)return {kind:'clarify',rows};
     if(matches===null)return null;
     if(matches.length!==1)return {kind:'clarify',rows:matches.length?matches:rows};
-    return {kind:visit?'visit':nearby?'nearby':detail?'detail':'select',property:matches[0]};
+    return {kind:visit?'visit':open?'open':nearby?'nearby':detail?'detail':'select',property:matches[0]};
   }
   function propertyAnswer(x,words,spoken=false){
     const t=normalizedSearchText(words);
@@ -1598,16 +1599,23 @@
     if(ref.kind==='clarify')return bot('¿Cuál propiedad te interesa? Dime el precio o el número de la opción.',()=>{if(ref.rows.length)showCards(ref.rows,true);});
     const x=ref.property;selectListing(x);
     if(ref.kind==='visit')return showVisitForm(x);
+    if(ref.kind==='open'){if(!sameSite(x.href))return bot('No pude abrir la ficha.');metric('property_view',null,x.c);save();location.assign(x.href);return;}
     if(ref.kind==='nearby')return nearbyForProperty(x.id,/\bmetro\b/.test(norm(v))?'metro':nearbyCategory(v)||'general');
     return bot(esc(propertyAnswer(x,v)),()=>{if(ref.kind==='select'||/\b(?:ficha|fotos|detalles|informacion)\b/.test(norm(v)))showCards([x],true);else chips([{t:'Ver propiedad',href:x.href},{t:'Agendar visita',act:'visit',id:x.id}]);});
   }
   async function propertySelectionVoice(c,v,ref){
     c.awaitingGreetingAnswer=false;c.needsResponse=false;
     if(ref.kind==='clarify'){c.nextSpokenSearch='¿Cuál propiedad te interesa? Dime el precio o el número de la opción.';c.needsResponse=true;continueVoice(c);return;}
-    const x=ref.property;selectListing(x,c);
+    const x=ref.property;selectListing(x,c);c.resolvedPropertyTurn=c.turn;
+    if(ref.kind==='open'){
+      const opened=openVoiceProperty(c,x);const line=opened?'Ya, te abrí la ficha. Seguimos conversando.':'No pude abrir la ficha. Te dejo el enlace.';
+      add(esc(line),'bot');c.displayedSearchTurn=c.turn;
+      if(!opened)chips([{t:'Ver propiedad',href:x.href,blank:true}]);
+      c.nextSpokenSearch=line;c.needsResponse=true;continueVoice(c);return;
+    }
     if(ref.kind==='nearby'){const cats=voiceNearbyIntent(v,c)||VOICE_NEARBY_CATEGORIES.filter(([re])=>re.test(norm(v)));if(cats.length){void voiceNearby(c,v,cats);return;}}
-    if(ref.kind==='visit'){showVisitForm(x);c.nextSpokenSearch='Te dejé el formulario para coordinar la visita.';c.needsResponse=true;continueVoice(c);return;}
-    add(esc(propertyAnswer(x,v,false)),'bot');c.displayedSearchTurn=c.turn;
+    if(ref.kind==='visit'){showVisitForm(x);c.displayedSearchTurn=c.turn;c.nextSpokenSearch='Te dejé el formulario para coordinar la visita.';c.needsResponse=true;continueVoice(c);return;}
+    const answer=propertyAnswer(x,v,false);add(esc(answer),'bot');c.displayedSearchTurn=c.turn;c.visitOfferedFor=/agendamos una visita/i.test(answer)?x.id:null;
     if(ref.kind==='select'||/\b(?:ficha|fotos|detalles|informacion)\b/.test(norm(v)))showCards([x],true);
     else chips([{t:'Ver propiedad',href:x.href},{t:'Agendar visita',act:'visit',id:x.id}]);
     compactVoice();c.nextSpokenSearch=propertyAnswer(x,v,true);c.needsResponse=true;continueVoice(c);
@@ -2052,7 +2060,7 @@
   function presentVoiceSearch(c,f,result){
     const matches=prioritizePage(result.exact),exact=matches.slice(0,6),list=exact.length?exact:result.alternatives;
     metricSearch(f,matches.length,'voice');S.flow=null;S.await=null;applyVoiceFilters(f);
-    c.selected=list.length===1?list[0].id:null;S.viewing=c.selected;
+    c.selected=list.length===1?list[0].id:null;S.viewing=c.selected;c.visitOfferedFor=null;
     if(list.length){
       list.forEach(x=>c.known.add(x.id));
       add(esc(exact.length?spokenSearchResult(exact,matches.length,f,false):alternativeDescription(result,f,false)));
@@ -2079,10 +2087,14 @@
   function acceptVoiceTurn(c,words){
     if(call!==c||c.intro||!/[\p{L}\p{N}]/u.test(words))return;
     c.lastUser=words;metric('message',null,null,'voice');
+    const q=norm(words).replace(/[^a-z0-9 ]/g,' ').replace(/\s+/g,' ').trim();
+    if(c.viewer&&/^(?:(?:puedes |podrias |quiero |por favor )?)(?:cerrar|cierra|cerrala|volver|regresar|vuelve|regresa|salir)(?:\b|$)/.test(q)){c.viewer.close();c.nextSpokenSearch='Ya, volvimos al chat.';c.needsResponse=true;continueVoice(c);return;}
+    if(c.awaitingGreetingAnswer&&/^(?:hola )?(?:(?:zumi|sumi|summy) )?(?:(?:muy |todo |super )?bien|excelente|perfecto|gracias)(?: gracias)?(?: y tu)?$/.test(q)){c.awaitingGreetingAnswer=false;c.nextSocialLine='Bien, gracias. ¿En qué te ayudo?';c.needsResponse=true;continueVoice(c);return;}
+    if(c.visitOfferedFor&&/^(?:si|si claro|dale|claro|por supuesto|bueno|perfecto|si por favor|ya|ok|de acuerdo)$/.test(q)){const x=byId(c.visitOfferedFor);if(x&&x.id===S.viewing){c.visitOfferedFor=null;void propertySelectionVoice(c,words,{kind:'visit',property:x});return;}}
     if(rentalIntent(words)){c.awaitingGreetingAnswer=false;showRentalForm();c.nextSocialLine='Ya, te dejé el formulario en pantalla. Puedes completarlo aquí mismo y enviarlo cuando estés listo.';c.needsResponse=true;continueVoice(c);return;}
     if(!specialist()&&catalogAvailable){const ref=currentReference(words,c.filters);if(ref){void propertySelectionVoice(c,words,ref);return;}}
     const nearby=voiceNearbyIntent(words,c);if(nearby){c.awaitingGreetingAnswer=false;c.needsResponse=false;void voiceNearby(c,words,nearby);return;}
-    if(!specialist()&&catalogSearchIntent(words,userSearchCriteria(words,ALL,false),c.filters,false)){c.awaitingGreetingAnswer=false;void directVoiceSearch(c,words);return;}
+    if(!specialist()&&catalogSearchIntent(words,userSearchCriteria(words,ALL,false),c.filters,false)){c.viewer?.close();c.visitOfferedFor=null;c.awaitingGreetingAnswer=false;void directVoiceSearch(c,words);return;}
     if(c.awaitingGreetingAnswer){c.awaitingGreetingAnswer=false;c.nextSocialLine=socialIntroReply(words,!!pagePropertyId(),section)||null;}
     c.needsResponse=true;continueVoice(c);
   }
@@ -2090,13 +2102,17 @@
   function openVoiceProperty(c,x){
     if(!x||!c.known.has(x.id)||!sameSite(x.href))return false;
     metric('property_view',null,x.c,'voice');S.viewing=x.id;c.selected=x.id;compactVoice();save();
+    if(c.viewer?.open&&c.viewer.dataset.propertyId===x.id)return true;
     if(c.viewer){c.viewer.remove();c.viewer=null;}
-    const dialog=document.createElement('dialog');dialog.setAttribute('aria-label','Ficha de propiedad');dialog.style.cssText='position:fixed;inset:0;width:100%;height:100%;max-width:100%;max-height:100%;margin:0;padding:0;border:0;background:white;color:#33214d;';
+    const dialog=document.createElement('dialog');dialog.dataset.propertyId=x.id;dialog.setAttribute('aria-label','Ficha de propiedad');dialog.style.cssText='position:fixed;inset:0;width:100%;height:100%;max-width:100%;max-height:100%;margin:0;padding:0;border:0;background:white;color:#33214d;';
     const bar=document.createElement('div');bar.style.cssText='display:flex;flex-wrap:wrap;gap:8px;padding:12px;background:#f3ecff';
     for(const [label,fn] of [['Volver a Zumi',()=>dialog.close()],['Finalizar llamada',()=>endCall('Llamada finalizada')]]){const b=document.createElement('button');b.type='button';b.textContent=label;b.style.cssText='padding:10px 14px;border:0;border-radius:20px;background:#7138c8;color:white;font:600 14px system-ui';b.onclick=fn;bar.append(b);}
+    const label=document.createElement('span');label.textContent='● Llamada activa con Zumi';label.style.cssText='align-self:center;color:#5832a8;font:600 13px system-ui;padding:0 6px';bar.append(label);
+    const mic=document.createElement('button');mic.type='button';mic.textContent=c.muted?'Activar micrófono':'Silenciar micrófono';mic.style.cssText='padding:10px 14px;border:1px solid #7138c8;border-radius:20px;background:white;color:#7138c8;font:600 13px system-ui';mic.onclick=()=>{c.muted=!c.muted;syncCallMic(c);mic.textContent=c.muted?'Activar micrófono':'Silenciar micrófono';};bar.append(mic);
+    const full=document.createElement('a');full.href=x.href;full.target='_blank';full.rel='noopener noreferrer';full.textContent='Abrir en otra pestaña';full.style.cssText='align-self:center;color:#5832a8;font:600 13px system-ui';bar.append(full);
     const frame=document.createElement('iframe');frame.title=x.t;frame.src=x.href;frame.style.cssText='width:100%;flex:1;min-height:0;border:0';
     dialog.append(bar,frame);document.body.append(dialog);c.viewer=dialog;
-    dialog.addEventListener('close',()=>{dialog.remove();if(c.viewer===dialog)c.viewer=null;});
+    dialog.addEventListener('close',()=>{dialog.remove();if(c.viewer===dialog)c.viewer=null;if(call===c)compactVoice();});
     try{dialog.showModal();dialog.style.display='flex';dialog.style.flexDirection='column';}catch{dialog.remove();c.viewer=null;return false;}
     return true;
   }
@@ -2106,10 +2122,10 @@
     try{
       const a=JSON.parse(j.arguments||'{}');
       if(j.name==='buscar_propiedades'){
-        c.viewer?.close();compactVoice();
         await awaitCurrentTranscript(c);if(call!==c)return;if(turn!==(c.turn||0)){out={error:'interrumpido'};return;}
+        if(c.resolvedPropertyTurn===turn){out={error:'propiedad_ya_seleccionada',mensaje:'La acción sobre la ficha ya fue resuelta. No repitas la búsqueda.'};return;}
         if(c.lastSearchTurn===turn&&c.lastSearchResult){out=c.lastSearchResult;return;}
-        const f=mergeVoiceFilters(c,a);
+        c.viewer?.close();compactVoice();const f=mergeVoiceFilters(c,a);
         if(!await ensureCatalog(searchCorrection(c.lastUser,c.filters))){out={error:'catalogo_temporalmente_no_disponible',mensaje:'No se pudo verificar el inventario. No inventes resultados.'};}
         else if(call===c){
           if(turn!==(c.turn||0)){out={error:'interrumpido'};return;}
@@ -2150,7 +2166,7 @@
     finally{
       c.pending--;if(call!==c)return;
       voiceSend(c,{type:'conversation.item.create',item:{type:'function_call_output',call_id:j.call_id,output:JSON.stringify(out||{error:'consulta_cancelada'})}});
-      if(turn===(c.turn||0)&&!(c.lastSearchTurn===turn&&(c.forced||c.verifiedTTS||c.displayedSearchTurn===turn&&!c.nextSpokenSearch))&&!c.audioPlaying)c.needsResponse=true;continueVoice(c);
+      if(turn===(c.turn||0)&&c.resolvedPropertyTurn!==turn&&!(c.lastSearchTurn===turn&&(c.forced||c.verifiedTTS||c.displayedSearchTurn===turn&&!c.nextSpokenSearch))&&!c.audioPlaying)c.needsResponse=true;continueVoice(c);
     }
   }
   function endCall(msg){
